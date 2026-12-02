@@ -21,6 +21,19 @@ tell it and runs scheduled and proactive tasks. Consequential tool calls wait fo
 approval. Everything it keeps stays in one directory on your own machine: a SQLite
 database, encrypted secret envelopes, and Markdown files you edit by hand.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo/coder-approval-poster.jpg">
+    <source type="image/avif" srcset="docs/assets/demo/coder-approval.avif">
+    <img
+      src="docs/assets/demo/coder-approval-poster.jpg"
+      alt="A Telegram chat with the SwiftClaw bot: the user asks it to fix a stale forecast cache, approves the Coder job on its approval card, keeps chatting, and receives a result card with a summary, the pull request link, and a passing swift test."
+      width="480"
+    />
+  </picture>
+</p>
+<p align="center"><sub>Coding tasks from chat: approve a Coder job in Telegram and get the pull request back.</sub></p>
+
 ## Features
 
 - **One binary. Your machine.** Run your always-on personal assistant as a single Swift
@@ -61,22 +74,6 @@ database, encrypted secret envelopes, and Markdown files you edit by hand.
 - **Sandboxed code execution.** Untrusted code runs in a fresh disposable VM per request
   (macOS 26 arm64, off by default).
 
-## The approval card
-
-<p align="left">
-  <img
-    src="docs/assets/demo/card-deny.gif"
-    alt="A request to write a file pauses in Telegram: the approval card shows the fully-resolved target path, the size, and a preview, with Approve and Deny buttons. The user taps Deny and clawd writes nothing."
-    width="50%"
-  />
-</p>
-
-A file write suspends the run until you answer. Every field on the card comes from the daemon's own
-record of the action: the target path after symlink and `..` resolution, the size, and a preview of
-the content. Coder uses a dedicated card with the complete source, workspace, publication scope,
-provided task or selected issue, and optional additional requirements; its completion card puts the
-outcome first and keeps technical evidence compact. Tap Deny and clawd writes nothing.
-
 ## Install
 
 ```bash
@@ -115,6 +112,81 @@ trial, and `/learning reset <jobId>` asks you to confirm an empty lesson set. `/
 commands and confirmation rules. `/journal`, `/journal show YYYY-MM-DD`, and
 `/journal delete YYYY-MM-DD` inspect and manage personal daily notes, including while automatic
 journaling is disabled.
+
+## Demos
+
+All clips use made-up demo data; each runs 10 to 19 seconds without sound.
+
+<details>
+<summary><b>Watch ten features in action</b></summary>
+
+### Scheduled tasks that learn from feedback
+
+Correct one morning digest, and the next run follows the candidate lesson; `/learning 7` shows its
+trial.
+
+https://github.com/user-attachments/assets/56e791eb-bacf-4894-a8b0-a93db484a55e
+
+### Daily notes across sessions
+
+After `/new`, "Where did we leave off?" gets yesterday's decision and the item still open.
+
+https://github.com/user-attachments/assets/a6157cb8-8e7c-4958-ba7b-077164ea755f
+
+### Durable memory
+
+You confirm a fact once; after `/new`, a dinner plan still respects it.
+
+https://github.com/user-attachments/assets/07ee37ee-6cb8-4a38-bd94-b50993b65ed9
+
+### The approval card
+
+A file write pauses on a card with the fully-resolved target path, the effect, and a preview of the
+content. Tap Deny and clawd writes nothing.
+
+https://github.com/user-attachments/assets/9e614c5b-fbcb-4560-9fa5-e67a1889a3a6
+
+### Content stays data
+
+A web page hides instructions to send your notes elsewhere. The outbound fetch stops at an approval
+card marked TAINT, and Deny ends it.
+
+https://github.com/user-attachments/assets/8f1776aa-e668-4ffb-8a59-7843a6087b1c
+
+### Skills you write once
+
+`/skills` lists the accepted release-notes skill, and a request for v0.3 release notes follows it.
+
+https://github.com/user-attachments/assets/513d9a59-27e8-4619-abb1-fa55f7835d25
+
+### Tools from MCP servers
+
+An MCP tool call waits on an approval card with its server, effect, and arguments; after Approve,
+the issue exists.
+
+https://github.com/user-attachments/assets/84b1f0cc-99e4-4329-84ec-7f1d279eda1b
+
+### Streaming answers and Stop
+
+An answer streams in as a live draft. Stop cancels it, and the queued dinner question still gets its
+answer.
+
+https://github.com/user-attachments/assets/c71d4540-ca9f-4ba8-bd9b-294266914016
+
+### Voice notes and photos
+
+The bot understands a voice note, asks for a photo, and recognizes a jade plant.
+
+https://github.com/user-attachments/assets/34abf750-d8c2-4392-b9dc-e6eb597ebe0a
+
+### Sandboxed code execution
+
+Python runs in a disposable VM only after you approve a card that shows the script and that it has
+no network access.
+
+https://github.com/user-attachments/assets/ee87bc26-e00d-4b8a-8e44-e238c9bd2a27
+
+</details>
 
 ## Security model
 
