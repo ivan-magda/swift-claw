@@ -117,7 +117,7 @@ public enum HealthRowsBuilder {
   /// The one spelling of the group-mode row, so a stopped daemon's doctor and a running one report
   /// the mode in the same words.
   public static func groupModeCheck(chatCount: Int) -> DoctorReport.Check {
-    let value = chatCount == 0 ? "off" : "on (\(chatCount) chat\(chatCount == 1 ? "" : "s"))"
+    let value = chatCount == 0 ? "off" : "on (\(EnglishPlural.counted(chatCount, "chat")))"
     return check("group.mode", value, .config)
   }
 
