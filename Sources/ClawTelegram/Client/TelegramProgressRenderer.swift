@@ -55,7 +55,7 @@ private extension TelegramProgressRenderer {
     var heading = "\(status) · \(max(0, snapshot.elapsedSeconds))s"
 
     if collapsed && stepCount > 0 {
-      heading += " · \(stepCount) steps"
+      heading += " · \(stepCount) \(Self.stepWord(for: stepCount))"
     }
 
     let thinkingTagCharacters = Self.thinkingOpen.count + Self.thinkingClose.count
@@ -226,5 +226,9 @@ private extension TelegramProgressRenderer {
 
   func totalOlder(_ counts: TurnToolCounts) -> Int {
     counts.succeeded + counts.failed + counts.denied + counts.cancelled
+  }
+
+  static func stepWord(for count: Int) -> String {
+    count == 1 ? "step" : "steps"
   }
 }

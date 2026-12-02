@@ -6,6 +6,40 @@ import Testing
 @Suite
 struct TelegramProgressRendererTests {
   @Test
+  func collapsedHeadingUsesSingularAndPluralStepWords() throws {
+    // given
+    let renderer = TelegramProgressRenderer(actionEmojisEnabled: false)
+    let oneStep = [
+      TurnToolStep(
+        id: TurnToolStepID(providerCallID: "round", toolCallID: "0"),
+        label: "Search",
+        preview: "query",
+        state: .succeeded,
+        action: .search
+      ),
+    ]
+    let twoSteps =
+      oneStep + [
+        TurnToolStep(
+          id: TurnToolStepID(providerCallID: "round", toolCallID: "1"),
+          label: "Read",
+          preview: "path",
+          state: .succeeded,
+          action: .readFile
+        ),
+      ]
+
+    // when
+    let singular = try #require(renderer.render(snapshot(steps: oneStep, answer: "done")))
+    let plural = try #require(renderer.render(snapshot(steps: twoSteps, answer: "done")))
+
+    // then
+    #expect(singular.contains(" · 1 step</tg-thinking>"))
+    #expect(singular.contains("steps") == false)
+    #expect(plural.contains(" · 2 steps</tg-thinking>"))
+  }
+
+  @Test
   func expandedRowsCollapseWhenAnswerArrives() throws {
     // given
     let renderer = TelegramProgressRenderer(actionEmojisEnabled: false)
