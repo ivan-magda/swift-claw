@@ -1,0 +1,28 @@
+# Cloudflare Pages response headers (https://developers.cloudflare.com/pages/configuration/headers/).
+
+/*
+  # HTTPS for a year, including subdomains; no preload (hard to reverse).
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  # Resource directives live in the hashed <meta> policy Astro writes into the page. A header
+  # policy must only add what a meta policy cannot carry: policies intersect, so a header with
+  # default-src, script-src or style-src would block the page's hashed inline code.
+  Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# Hashed build output (scripts, fonts, images, demo films): safe to cache for a year.
+/_astro/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# Agent discovery (RFC 8288).
+/
+  Link: </llms.txt>; rel="describedby"; type="text/plain"
+  Link: </index.md>; rel="alternate"; type="text/markdown"
+
+# The Markdown twin points search engines at the HTML page.
+/index.md
+  Link: <https://swift-claw.ivanmagda.dev/>; rel="canonical"

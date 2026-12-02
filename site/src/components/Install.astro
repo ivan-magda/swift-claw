@@ -1,0 +1,45 @@
+---
+import { install, site } from "../content/site";
+import RichText from "./RichText.astro";
+---
+
+<section class="install section-pad" id="install" aria-labelledby="installtitle">
+  <div class="install-inner">
+    <div class="kicker"><span class="pixel-glint" aria-hidden="true"></span> {install.kicker}</div>
+    <h2 id="installtitle">{install.title}</h2>
+    <p>{install.text}</p>
+    <div class="install-actions">
+      <button
+        class="pixel-btn"
+        type="button"
+        data-copy="agent-prompt"
+        data-copy-text={install.prompt}
+        data-copied="Install prompt copied. Paste it into your agent."
+        data-umami-event="copy-agent-prompt"
+      >
+        <i class="copy-icon" aria-hidden="true"></i>{install.copyLabel}
+      </button>
+      <a href={site.gettingStarted}>Read the setup guide</a>
+    </div>
+    <details class="prompt-details">
+      <summary>Show the prompt</summary>
+      <p id="agent-prompt"><RichText text={install.prompt} /></p>
+    </details>
+    <div class="installer">
+      <p>{install.installerLabel}</p>
+      <div class="installer-line">
+        <!-- Focusable so keyboard users can scroll the long line. -->
+        <code id="installer-command" tabindex="0">{install.installer}</code>
+        <button
+          class="copy-installer"
+          type="button"
+          data-copy="installer-command"
+          data-copied="Installer command copied."
+          data-umami-event="install-command-copy"
+          aria-label="Copy the installer command">Copy</button
+        >
+      </div>
+    </div>
+  </div>
+  <div class="skyline" aria-hidden="true"></div>
+</section>

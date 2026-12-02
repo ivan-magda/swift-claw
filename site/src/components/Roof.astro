@@ -1,0 +1,20 @@
+---
+import { roof } from "../content/site";
+import RichText from "./RichText.astro";
+---
+
+<section class="details section-pad" aria-labelledby="roof">
+  <h2 id="roof">{roof.title}</h2>
+  <div class="spec-list">
+    {
+      roof.cards.map((card) => (
+        <div>
+          <h3>{card.title}</h3>
+          <p>
+            <RichText text={card.text} />
+          </p>
+        </div>
+      ))
+    }
+  </div>
+</section>

@@ -1,0 +1,145 @@
+name: Site
+
+# Builds the landing page in site/ and deploys it to Cloudflare Pages (project "swift-claw").
+# A push to main deploys production (swift-claw.ivanmagda.dev); a pull request from this
+# repository deploys a preview. Pull requests from forks only build, since they get no secrets.
+# A manual run deploys only on main; on any other ref it just builds.
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - .github/workflows/site.yml
+  pull_request:
+    paths:
+      - site/**
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+# Serialize deploys per ref. GitHub does not guarantee the order in which queued runs start, so
+# production also skips a commit when a newer one on main changes the site (see the plan step).
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      deployments: write # wrangler-action records the Pages deployment on GitHub
+    defaults:
+      run:
+        working-directory: site
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: site/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          # No dependency cache in a job that holds deploy secrets.
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        env:
+          # Optional repository variable; without it the page ships with no analytics.
+          PUBLIC_UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
+        run: pnpm build
+
+      - name: Decide whether to deploy
+        id: plan
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            if [ "$HEAD_REPO" != "$REPO" ]; then
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Fork pull request: built, not deployed."
+              exit 0
+            fi
+            # Never a ref name: a pull request from main would deploy production, and wrangler-action
+            # strips quotes from its command, so a branch named main"" would too.
+            branch="pr-$PR_NUMBER"
+          elif [ "$REF" = refs/heads/main ]; then
+            # Skip only when a newer commit changes the site again: that commit has its own push
+            # run. Other newer commits start no site run, and their site files match ours.
+            git fetch --quiet --no-tags --depth=1 origin "$REF"
+            if ! git diff --quiet "$SHA" FETCH_HEAD -- site .github/workflows/site.yml; then
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Skipping deploy: a newer commit on main changes the site."
+              exit 0
+            fi
+            branch=main
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Only main and pull requests deploy; this run only built the site."
+            exit 0
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Cloudflare Pages
+        id: deploy
+        if: steps.plan.outputs.deploy == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          # main → production; pr-<number> → a preview at its own URL.
+          command: pages deploy site/dist --project-name=swift-claw --branch=${{ steps.plan.outputs.branch }} --commit-dirty=true
+
+      - name: Show preview URL
+        if: steps.deploy.outcome == 'success' && github.event_name == 'pull_request'
+        env:
+          URL: ${{ steps.deploy.outputs.pages-deployment-alias-url || steps.deploy.outputs.deployment-url }}
+        run: echo "::notice title=Preview::$URL"
+
+    outputs:
+      deployed: ${{ steps.deploy.outcome == 'success' }}
+
+  indexnow:
+    needs: deploy
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.deploy.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Submit URLs to IndexNow
+        env:
+          HOST: swift-claw.ivanmagda.dev
+          KEY: 61b1f9788bf84c3e93069bdf957f2e64
+        run: |
+          set -euo pipefail
+          urls=$(curl -fsS "https://$HOST/sitemap-index.xml" | grep -oP '(?<=<loc>)[^<]+' |
+            xargs -r -n1 curl -fsS | grep -oP '(?<=<loc>)[^<]+' | jq -R . | jq -s .)
+          body=$(jq -n --arg host "$HOST" --arg key "$KEY" \
+            --arg keyLocation "https://$HOST/$KEY.txt" --argjson urlList "$urls" \
+            '{host: $host, key: $key, keyLocation: $keyLocation, urlList: $urlList}')
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST https://api.indexnow.org/indexnow \
+            -H 'Content-Type: application/json; charset=utf-8' -d "$body")
+          echo "IndexNow: HTTP $status for $(jq length <<< "$urls") URLs"
+          case "$status" in 200|202) ;; *) echo "::warning::IndexNow returned HTTP $status" ;; esac

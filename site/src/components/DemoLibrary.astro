@@ -1,0 +1,78 @@
+---
+// The film library. With JS it is a modal player; without JS (or for crawlers reading the HTML)
+// it is a list of every film with its text description and a link to the H.264 file.
+import { demoMedia } from "../content/media";
+import { demos } from "../content/site";
+import RichText from "./RichText.astro";
+---
+
+<dialog class="player" id="films" aria-labelledby="films-title">
+  <div class="dialog-frame">
+    <header class="dialog-top">
+      <span class="wordmark" aria-hidden="true"><span class="crab"></span>swift-claw</span>
+      <span class="dialog-badge" id="films-title">Feature films</span>
+      <button class="dismiss" type="button" aria-label="Close" data-close>
+        <svg viewBox="0 0 14 14" aria-hidden="true" shape-rendering="crispEdges">
+          <path
+            fill="currentColor"
+            d="M0 0h2v2h2v2h2v2h2V4h2V2h2V0h2v2h-2v2h-2v2H8v2h2v2h2v2h2v2h-2v-2h-2v-2H8V8H6v2H4v2H2v2H0v-2h2v-2h2V8h2V6H4V4H2V2H0z"></path>
+        </svg>
+      </button>
+    </header>
+    <div class="player-area">
+      <div class="player-main">
+        <div class="media">
+          <video muted playsinline loop controls preload="none" aria-describedby="player-what"
+          ></video>
+        </div>
+        <div class="player-text">
+          <h2 id="player-title"></h2>
+          <p class="what" id="player-what"></p>
+          <p class="note" hidden></p>
+        </div>
+      </div>
+      <nav class="chapters" aria-labelledby="chapters-title">
+        <h3 id="chapters-title">Choose a film</h3>
+        <ol>
+          {
+            demos.map((demo) => {
+              const media = demoMedia(demo.id);
+              return (
+                <li>
+                  <a
+                    class="choice"
+                    href={media?.h264.url ?? "#films"}
+                    data-demo={demo.id}
+                    data-from="library"
+                    data-av1={media?.av1.url}
+                    data-av1-type={media?.av1.type}
+                    data-av1-bitrate={media?.av1.bitrate}
+                    data-h264-type={media?.h264.type}
+                    data-poster={media?.poster}
+                    data-seconds={media?.seconds}
+                    aria-current="false"
+                  >
+                    <span class="mark" aria-hidden="true" />
+                    <span class="cname">{demo.title}</span>
+                    {media && (
+                      <span class="dur">
+                        <span class="visually-hidden">, </span>
+                        {media.duration}
+                      </span>
+                    )}
+                  </a>
+                  <div class="choice-caption">
+                    <p class="what">
+                      <RichText text={demo.whatHappens || demo.caption} />
+                    </p>
+                    {demo.note && <p class="note">{demo.note}</p>}
+                  </div>
+                </li>
+              );
+            })
+          }
+        </ol>
+      </nav>
+    </div>
+  </div>
+</dialog>
