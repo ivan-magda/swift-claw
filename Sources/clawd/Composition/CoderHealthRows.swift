@@ -192,9 +192,9 @@ enum CoderHealthRows {
 private extension CoderHealthRows {
   static func pathRow(_ path: String) -> DoctorReport.Check {
     let count = path.split(separator: ":").count
-    let unit = count == 1 ? "directory" : "directories"
+    let directories = EnglishPlural.counted(count, "directory", plural: "directories")
 
-    return row(Key.path, "\(count) \(unit)", headline: true)
+    return row(Key.path, directories, headline: true)
   }
 
   static func configurationRows(_ config: CoderConfig) -> [DoctorReport.Check] {

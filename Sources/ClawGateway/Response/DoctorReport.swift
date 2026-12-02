@@ -1,3 +1,4 @@
+import ClawCore
 import Foundation
 
 public enum DoctorGroup: String, Sendable, Codable, Equatable, CaseIterable {
@@ -116,7 +117,7 @@ public struct DoctorReport: Sendable {
     let verdict =
       failingCount == 0
       ? "clawd: all systems healthy"
-      : "clawd: \(failingCount) \(failingCount == 1 ? "check" : "checks") failing"
+      : "clawd: \(EnglishPlural.counted(failingCount, "check")) failing"
 
     let sections = nonEmptyGroups().map {
       summarySection(group: $0.group, rows: $0.rows)

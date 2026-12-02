@@ -43,7 +43,7 @@ struct TelegramProgressRendererTests {
   func expandedRowsCollapseWhenAnswerArrives() throws {
     // given
     let renderer = TelegramProgressRenderer(actionEmojisEnabled: false)
-    let steps = (0..<TurnProgressLimits.visibleToolSteps + 2).map { index in
+    let steps = (0..<TurnProgressLimits.visibleToolSteps + 1).map { index in
       TurnToolStep(
         id: TurnToolStepID(providerCallID: "round", toolCallID: "\(index)"),
         label: "Search \(index)",
@@ -64,7 +64,7 @@ struct TelegramProgressRendererTests {
         == TurnProgressLimits.visibleToolSteps
     )
     #expect(working.contains("Search 0") == false)
-    #expect(working.contains("<tg-thinking>2 earlier steps</tg-thinking>"))
+    #expect(working.contains("<tg-thinking>1 earlier step</tg-thinking>"))
     for block in working.components(separatedBy: "\n\n") {
       #expect(block.hasPrefix("<tg-thinking>"))
       #expect(block.hasSuffix("</tg-thinking>"))
