@@ -70,6 +70,9 @@ The page requests no video until someone chooses a film. The player then picks A
 - a manual run (Run workflow) redeploys production on `main` and only builds on any other ref.
   For a preview of a branch, open a draft pull request.
 
+In every run a separate `lighthouse` job audits the built home and 404 pages against the limits in
+`lighthouserc.yml`. Its failure does not hold up the deploy; the reports are attached to the run.
+
 The workflow needs the repository secrets `CLOUDFLARE_API_TOKEN` (permission: Cloudflare Pages,
 Edit) and `CLOUDFLARE_ACCOUNT_ID`.
 
