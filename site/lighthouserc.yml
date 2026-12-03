@@ -1,0 +1,29 @@
+# Lighthouse CI for the landing page. site.yml runs it on the built site in every run; a score or
+# metric past these limits fails the run's lighthouse check. Paths are relative to the repository
+# root, where the action runs.
+ci:
+  collect:
+    staticDistDir: ./site/dist
+    url:
+      - http://localhost/
+      - http://localhost/404.html
+    numberOfRuns: 3
+    settings:
+      # The canonical URL names the production host, which on localhost counts as another domain.
+      skipAudits: [canonical]
+  assert:
+    assertMatrix:
+      - matchingUrlPattern: "^http://localhost:\\d+/$"
+        assertions:
+          categories:performance: [error, { minScore: 0.9 }]
+          categories:accessibility: [error, { minScore: 1 }]
+          categories:best-practices: [error, { minScore: 1 }]
+          categories:seo: [error, { minScore: 1 }]
+          largest-contentful-paint: [error, { maxNumericValue: 2500 }]
+          cumulative-layout-shift: [error, { maxNumericValue: 0.1 }]
+          total-blocking-time: [error, { maxNumericValue: 200 }]
+      # The not-found page is noindex by design, so its SEO score is not checked.
+      - matchingUrlPattern: "/404\\.html$"
+        assertions:
+          categories:accessibility: [error, { minScore: 1 }]
+          categories:best-practices: [error, { minScore: 1 }]

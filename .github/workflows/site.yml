@@ -123,6 +123,46 @@ jobs:
     outputs:
       deployed: ${{ steps.deploy.outcome == 'success' }}
 
+  # Audits the built page against site/lighthouserc.yml. It runs in its own job, which holds no
+  # deploy secrets; a regression fails this check without holding up the deploy.
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: site
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: site/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Run Lighthouse CI
+        uses: treosh/lighthouse-ci-action@v12
+        with:
+          configPath: site/lighthouserc.yml
+          uploadArtifacts: true
+
   indexnow:
     needs: deploy
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.deploy.outputs.deployed == 'true'
