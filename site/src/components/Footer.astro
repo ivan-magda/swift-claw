@@ -1,0 +1,16 @@
+---
+import { site } from "../content/site";
+---
+
+<footer>
+  <a href="#home" class="wordmark" aria-label="swift-claw, back to top"
+    ><span class="crab" aria-hidden="true"></span>swift-claw</a
+  >
+  <div class="links">
+    <a href={site.repo} data-umami-event="github-click" data-umami-event-from="footer"
+      >Source on GitHub</a
+    >
+    <a href={site.license}>MIT</a>
+    <a href={site.author.url}>by {site.author.name}</a>
+  </div>
+</footer>

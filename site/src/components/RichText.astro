@@ -1,0 +1,11 @@
+---
+// Renders copy from src/content/site.ts, where `inline code` is written with backticks.
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+const parts = text.split("`").map((value, index) => ({ value, code: index % 2 === 1 }));
+---
+
+{parts.map((part) => (part.code ? <code>{part.value}</code> : part.value))}

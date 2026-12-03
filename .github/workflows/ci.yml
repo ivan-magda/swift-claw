@@ -1,9 +1,16 @@
 name: CI
 
+# Changes only to the landing page (site/) have their own workflow, site.yml.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - site/**
+      - .github/workflows/site.yml
   pull_request:
+    paths-ignore:
+      - site/**
+      - .github/workflows/site.yml
   workflow_dispatch:
 
 permissions:

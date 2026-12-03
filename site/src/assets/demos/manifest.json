@@ -1,0 +1,211 @@
+{
+  "coder-approval": {
+    "frames": 720,
+    "fps": 60,
+    "duration": 12,
+    "av1": {
+      "file": "coder-approval.av1.mp4",
+      "bytes": 2626132,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "coder-approval.mp4",
+      "bytes": 2611231,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "coder-approval-poster.webp",
+      "bytes": 52898
+    }
+  },
+  "approval-deny": {
+    "frames": 600,
+    "fps": 60,
+    "duration": 10,
+    "av1": {
+      "file": "approval-deny.av1.mp4",
+      "bytes": 1225646,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "approval-deny.mp4",
+      "bytes": 1404885,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "approval-deny-poster.webp",
+      "bytes": 46526
+    }
+  },
+  "scheduled-learning": {
+    "frames": 1140,
+    "fps": 60,
+    "duration": 19,
+    "av1": {
+      "file": "scheduled-learning.av1.mp4",
+      "bytes": 2780329,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "scheduled-learning.mp4",
+      "bytes": 3385718,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "scheduled-learning-poster.webp",
+      "bytes": 45628
+    }
+  },
+  "daily-notes": {
+    "frames": 900,
+    "fps": 60,
+    "duration": 15,
+    "av1": {
+      "file": "daily-notes.av1.mp4",
+      "bytes": 1522333,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "daily-notes.mp4",
+      "bytes": 1957971,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "daily-notes-poster.webp",
+      "bytes": 48110
+    }
+  },
+  "durable-memory": {
+    "frames": 1110,
+    "fps": 60,
+    "duration": 18.5,
+    "av1": {
+      "file": "durable-memory.av1.mp4",
+      "bytes": 2078155,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "durable-memory.mp4",
+      "bytes": 2523395,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "durable-memory-poster.webp",
+      "bytes": 45416
+    }
+  },
+  "content-as-data": {
+    "frames": 780,
+    "fps": 60,
+    "duration": 13,
+    "av1": {
+      "file": "content-as-data.av1.mp4",
+      "bytes": 1627330,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "content-as-data.mp4",
+      "bytes": 1945116,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "content-as-data-poster.webp",
+      "bytes": 57668
+    }
+  },
+  "skills": {
+    "frames": 720,
+    "fps": 60,
+    "duration": 12,
+    "av1": {
+      "file": "skills.av1.mp4",
+      "bytes": 1155693,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "skills.mp4",
+      "bytes": 1367409,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "skills-poster.webp",
+      "bytes": 39980
+    }
+  },
+  "mcp": {
+    "frames": 720,
+    "fps": 60,
+    "duration": 12,
+    "av1": {
+      "file": "mcp.av1.mp4",
+      "bytes": 1366192,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "mcp.mp4",
+      "bytes": 1578345,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "mcp-poster.webp",
+      "bytes": 52782
+    }
+  },
+  "streaming-stop": {
+    "frames": 720,
+    "fps": 60,
+    "duration": 12,
+    "av1": {
+      "file": "streaming-stop.av1.mp4",
+      "bytes": 1645557,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "streaming-stop.mp4",
+      "bytes": 1933729,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "streaming-stop-poster.webp",
+      "bytes": 44666
+    }
+  },
+  "voice-photos": {
+    "frames": 720,
+    "fps": 60,
+    "duration": 12,
+    "av1": {
+      "file": "voice-photos.av1.mp4",
+      "bytes": 1258382,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "voice-photos.mp4",
+      "bytes": 1629570,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "voice-photos-poster.webp",
+      "bytes": 50478
+    }
+  },
+  "sandbox": {
+    "frames": 720,
+    "fps": 60,
+    "duration": 12,
+    "av1": {
+      "file": "sandbox.av1.mp4",
+      "bytes": 1348815,
+      "codec": "av01.0.08M.10"
+    },
+    "h264": {
+      "file": "sandbox.mp4",
+      "bytes": 1582565,
+      "codec": "avc1.64002a"
+    },
+    "poster": {
+      "file": "sandbox-poster.webp",
+      "bytes": 51540
+    }
+  }
+}

@@ -1,0 +1,89 @@
+---
+import { demoMedia } from "../content/media";
+import { demos, moments } from "../content/site";
+import DemoLibrary from "./DemoLibrary.astro";
+import RichText from "./RichText.astro";
+
+const first = moments[0]!;
+---
+
+<section class="shift section-pad" id="shift" aria-labelledby="shifttitle">
+  <div class="section-head">
+    <div class="kicker"><span class="pixel-glint" aria-hidden="true"></span> A night with swift-claw</div>
+    <h2 id="shifttitle">The night shift.</h2>
+    <p>Turn the dial through three moments in a private chat.</p>
+  </div>
+  <div class="console">
+    <div class="dial-column">
+      <div class="clock" data-minutes={first.minutes}>
+        <div class="ticks" aria-hidden="true"></div>
+        <div class="clock-label twelve" aria-hidden="true">12</div>
+        <div class="clock-label three" aria-hidden="true">3</div>
+        <div class="clock-label six" aria-hidden="true">6</div>
+        <div class="clock-label nine" aria-hidden="true">9</div>
+        <span class="brand-on-clock" aria-hidden="true">swift-claw</span>
+        <b class="hand hour" aria-hidden="true"></b>
+        <b class="hand minute" aria-hidden="true"></b>
+        <b class="pin" aria-hidden="true"></b>
+        <div class="advance" aria-hidden="true" title="Turn the dial"></div>
+      </div>
+      <div class="time-buttons" role="radiogroup" aria-label="Choose a moment">
+        {
+          moments.map((moment, index) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={index === 0 ? "true" : "false"}
+              tabindex={index === 0 ? 0 : -1}
+              data-moment={index}
+              aria-label={`${moment.time}, ${moment.label}`}
+            >
+              {moment.time}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+    <div class="story">
+      {
+        moments.map((moment, index) => {
+          const media = demoMedia(moment.film);
+          return (
+            <article
+              class="moment"
+              data-active={index === 0 ? "" : undefined}
+              data-minutes={moment.minutes}
+              aria-labelledby={`moment-${index}-title`}
+            >
+              <div class="story-kicker">
+                <span class="moment-time">{moment.time}</span>
+                <span class="dash" aria-hidden="true" />
+                <span class="moment-label">{moment.label}</span>
+              </div>
+              <h3 class="moment-title" id={`moment-${index}-title`}>
+                {moment.title}
+              </h3>
+              <p class="moment-text">
+                <RichText text={moment.text} />
+              </p>
+              <a
+                class="demo-link"
+                href={media?.h264.url ?? "#films"}
+                data-demo={moment.film}
+                data-from="moment"
+              >
+                <i class="pixel-play" aria-hidden="true" />
+                <span>{moment.action}</span>
+              </a>
+            </article>
+          );
+        })
+      }
+      <p class="visually-hidden" role="status" id="moment-status"></p>
+    </div>
+  </div>
+  <a class="library" href="#films" data-library
+    ><i class="film-icon" aria-hidden="true"></i>Browse all {demos.length} feature films</a
+  >
+  <DemoLibrary />
+</section>
