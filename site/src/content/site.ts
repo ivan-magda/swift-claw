@@ -8,23 +8,21 @@ export const site = {
   url: "https://swift-claw.ivanmagda.dev/",
   name: "swift-claw",
   alternateName: "swiftclaw",
-  title: "swift-claw — your always-on personal AI assistant in Swift",
+  title: "swift-claw: your always-on personal AI assistant in Swift",
   description:
-    "A personal AI assistant in one Swift binary on the machine you own. Reach it from a private Telegram chat; risky actions wait for your approval.",
+    "A personal AI assistant in one Swift binary on the machine you own. Reach it from Telegram. In your private chat, risky actions wait for your approval.",
   tagline: "Your AI. Your machine. Always on.",
   repo: "https://github.com/ivan-magda/swift-claw",
   gettingStarted: "https://github.com/ivan-magda/swift-claw/blob/main/docs/GETTING_STARTED.md",
-  license: "https://github.com/ivan-magda/swift-claw/blob/main/LICENSE",
   author: { name: "Ivan Magda", url: "https://ivanmagda.dev/" },
   platforms: ["macOS", "Linux"],
   ogImage: { path: "/og-image.png", width: 1200, height: 630 },
 } as const;
 
 export const hero = {
-  eyebrow: "A personal AI daemon",
+  eyebrow: "A personal AI assistant",
   headline: ["Always", "home."],
-  intro:
-    "swift-claw lives on your machine. Reach it from a private Telegram chat, wherever you are.",
+  intro: "swift-claw lives on your machine. Reach it from Telegram, wherever you are.",
   imageAlt: "An empty desk glows in a city apartment window. A cat sleeps beside the computer.",
 } as const;
 
@@ -55,7 +53,7 @@ export const moments: readonly Moment[] = [
     time: "23:40",
     label: "Late night",
     title: "One last patch.",
-    text: "With Coder enabled, ask for a fix in chat and approve its card. Your own Codex installation works in the background, and a result card brings back the pull request and the test result.",
+    text: "With Coder enabled, ask for a fix in chat and approve its card. Your own Codex installation works in the background, and a result card brings back the pull request and the test run.",
     film: "coder-approval",
     action: "Watch a Coder task",
     minutes: 270,
@@ -64,7 +62,7 @@ export const moments: readonly Moment[] = [
     time: "07:00",
     label: "Morning",
     title: "A better briefing.",
-    text: "Schedule a weekday digest. With learning on, correct one result, and the next run follows it as a candidate lesson on trial.",
+    text: "Schedule a weekday digest. With learning on, correct it once, and the next run follows your correction as a candidate lesson on trial.",
     film: "scheduled-learning",
     action: "Watch a morning digest",
     minutes: 710,
@@ -84,11 +82,11 @@ export const roof = {
   cards: [
     {
       title: "The machine",
-      text: "One Swift binary runs the service. Its SQLite database, encrypted secrets and editable Markdown files live together in `~/.swift-claw`.",
+      text: "One Swift binary runs on your Mac or Linux computer and keeps its SQLite database, encrypted secrets and editable Markdown files in one folder.",
     },
     {
       title: "The model",
-      text: "Point it at any OpenAI-compatible endpoint, or run an eligible model on your ChatGPT subscription with `clawd auth login`.",
+      text: "Use any OpenAI-compatible endpoint with an API key, or an eligible model on your ChatGPT subscription.",
     },
     {
       title: "The keys",
@@ -121,7 +119,7 @@ export const demos: readonly Demo[] = [
     id: "approval-deny",
     title: "The approval card",
     caption:
-      "A file write pauses on a card with the full target path, the effect and a preview of the content. Tap Deny and nothing is written.",
+      "A file write pauses on a card with the full target path, the effect and a preview of the content. Tap Deny, and swift-claw writes nothing.",
     whatHappens:
       "The user asks the SwiftClaw bot to save a packing list to notes. An approval card for `file_write` shows the target `/Users/demo/notes/packing.md`, the effect (create, 32 B) and a preview: socks ×4, charger, passport. The user taps Deny, the bot replies “Understood — I won’t run that action.”, and no file is written.",
     note: null,
@@ -199,7 +197,7 @@ export const demos: readonly Demo[] = [
     id: "sandbox",
     title: "Sandboxed code execution",
     caption:
-      "Python runs in a disposable VM only after you approve a card that shows the script and that it has no network access.",
+      "Python runs in a disposable VM only after you approve its card, which shows the script and confirms it has no network access.",
     whatHappens:
       "The user asks for the total and mean of five daily rainfall readings: 8, 12, 4, 16 and 10 mm. An approval card offers to run `execute_code` in a disposable sandbox and shows the two-line Python script, “egress: no” and no staged inputs. The user taps Approve, the code runs, and the bot replies: total rainfall 50 mm, daily mean 10 mm.",
     note: "Runs on macOS; off by default.",
@@ -207,9 +205,9 @@ export const demos: readonly Demo[] = [
 ];
 
 export const install = {
-  kicker: "Set up your daemon",
+  kicker: "Set up your assistant",
   title: "Bring it home.",
-  text: "Hand the installation prompt to your coding agent. It will walk you through choosing a model and connecting your Telegram bot.",
+  text: "Give the install prompt to your coding agent. It walks you through choosing a model and connecting your Telegram bot.",
   copyLabel: "Copy for my agent",
   prompt:
     "Help me install and set up swift-claw on this machine. Read the official docs first: https://raw.githubusercontent.com/ivan-magda/swift-claw/main/README.md, https://raw.githubusercontent.com/ivan-magda/swift-claw/main/docs/INSTALL.md and https://raw.githubusercontent.com/ivan-magda/swift-claw/main/docs/GETTING_STARTED.md. Check my operating system and architecture against the supported platforms. Ask which model route I want: an OpenAI-compatible endpoint or my ChatGPT subscription through `clawd auth login`. Walk me through creating the Telegram bot, sealing secrets and setting my allowlist. Let me type secrets myself; never ask me to paste them into this chat. Finish when `clawd doctor` passes with `clawd.env` loaded and my bot replies in Telegram.",

@@ -25,7 +25,7 @@ required.
 | `src/content/markdown.ts` | `/index.md` and `/llms.txt`, generated from `site.ts` |
 | `src/pages/404.astro` | The not-found page; Pages serves it with status 404 for any unknown path |
 | `src/components/` | One component per page section |
-| `src/scripts/` | Clock, dial, rain, film player, copy buttons; each degrades to plain HTML without JS |
+| `src/scripts/` | Dial, rain, skyline, film player, copy buttons; each degrades to plain HTML without JS |
 | `src/styles/site.css` | The whole stylesheet, inlined into the page at build time |
 | `src/assets/demos/` | Demo films (AV1 and H.264), WebP posters and `manifest.json` |
 | `public/` | Files served as they are: `_headers`, `robots.txt`, icons, Open Graph image, IndexNow key |
