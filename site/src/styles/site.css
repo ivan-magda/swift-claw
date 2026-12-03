@@ -162,8 +162,7 @@ footer a:not(.wordmark) {
 }
 
 .topbar nav a:hover,
-footer a:hover,
-.install-actions a:hover {
+footer a:hover {
   color: var(--orange);
 }
 
@@ -238,7 +237,6 @@ footer a:hover,
 .eyebrow,
 .kicker,
 .story-kicker,
-.statusline,
 .weather,
 .time-buttons,
 .demo-link,
@@ -435,29 +433,6 @@ h1 span {
   background: var(--orange);
 }
 
-.statusline {
-  border-block: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px var(--pad);
-  color: #c3b4cf;
-  background: var(--deep);
-  font-size: 12px;
-}
-
-.statusline > span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pixel-status {
-  width: 7px;
-  height: 7px;
-  background: #a2c39e;
-  box-shadow: 0 0 0 2px #344038;
-}
 
 /* The night shift */
 
@@ -741,9 +716,23 @@ h2 {
 }
 
 /* The dial shows one moment at a time once dial.ts adds .dial-ready. Without it (no JS, or the
-   script failed to load) all three moments stay listed. */
+   script failed to load) all three moments stay listed. The moments share one grid cell, and the
+   hidden ones keep their space, so the console stays as tall as the longest moment and the page
+   does not jump when the dial turns. */
+.story.dial-ready {
+  display: grid;
+}
+
+.story.dial-ready .moment {
+  grid-area: 1 / 1;
+}
+
+.story.dial-ready .moment + .moment {
+  margin-top: 0;
+}
+
 .story.dial-ready .moment:not([data-active]) {
-  display: none;
+  visibility: hidden;
 }
 
 @media (scripting: none) {
@@ -862,15 +851,6 @@ h2 {
   margin-top: 27px;
 }
 
-.install-actions > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font: 400 14px var(--mono);
-  color: #e4d6e8;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
 
 .copy-icon {
   width: 13px;
@@ -938,7 +918,9 @@ h2 {
 
 .installer {
   margin-top: 18px;
-  max-width: 660px;
+  /* Ends at 44% of the width, where the skyline's houses (from 38%) are still faint, so the command
+     box stays clear of them at every width; the command itself scrolls. */
+  max-width: min(44vw - var(--pad), 480px);
 }
 
 .installer p {
@@ -1462,15 +1444,6 @@ dialog::backdrop {
     padding: 5px 8px;
   }
 
-  .statusline {
-    padding: 10px var(--pad);
-    font-size: 11px;
-  }
-
-  .status-desktop {
-    display: none;
-  }
-
   .section-pad {
     padding: 51px var(--pad);
   }
@@ -1515,7 +1488,6 @@ dialog::backdrop {
 
   .story {
     padding: 26px 23px 24px;
-    min-height: 290px;
     align-self: stretch;
   }
 
@@ -1557,6 +1529,11 @@ dialog::backdrop {
     padding-bottom: 110px;
   }
 
+  /* Here the skyline sits below the text, so the command box takes the full width. */
+  .installer {
+    max-width: none;
+  }
+
   .skyline {
     inset: 40% 0 0;
     opacity: 0.5;
@@ -1569,14 +1546,6 @@ dialog::backdrop {
 
   .install-inner > p {
     font-size: 16px;
-  }
-
-  .install-actions {
-    gap: 12px 17px;
-  }
-
-  .install-actions > a {
-    font-size: 12px;
   }
 
   footer {
