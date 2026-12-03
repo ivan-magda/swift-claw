@@ -1,16 +1,15 @@
 name: CI
 
-# Changes only to the landing page (site/) have their own workflow, site.yml.
+# Changes only to the landing page (site/) have their own workflow, site.yml. A change to site.yml
+# itself still runs this one, so workflow-lint checks it.
 on:
   push:
     branches: [main]
     paths-ignore:
       - site/**
-      - .github/workflows/site.yml
   pull_request:
     paths-ignore:
       - site/**
-      - .github/workflows/site.yml
   workflow_dispatch:
 
 permissions:
