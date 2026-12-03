@@ -21,6 +21,8 @@ tell it and runs scheduled and proactive tasks. Consequential tool calls wait fo
 approval. Everything it keeps stays in one directory on your own machine: a SQLite
 database, encrypted secret envelopes, and Markdown files you edit by hand.
 
+See it at work in short films at [swift-claw.ivanmagda.dev](https://swift-claw.ivanmagda.dev).
+
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo/coder-approval-poster.jpg">
