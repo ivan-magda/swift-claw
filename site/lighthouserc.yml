@@ -1,9 +1,10 @@
 # Lighthouse CI for the landing page. site.yml runs it on the built site in every run; a score or
-# metric past these limits fails the run's lighthouse check. Paths are relative to the repository
-# root, where the action runs.
+# metric past these limits fails the run's lighthouse check. Paths are relative to site/.
+# Locally, after pnpm build: pnpm dlx @lhci/cli@$LHCI_VERSION autorun --config=lighthouserc.yml,
+# with LHCI_VERSION as site.yml pins it.
 ci:
   collect:
-    staticDistDir: ./site/dist
+    staticDistDir: ./dist
     url:
       - http://localhost/
       - http://localhost/404.html

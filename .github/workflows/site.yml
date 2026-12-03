@@ -157,11 +157,20 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # @lhci/cli 0.16 bundles Lighthouse 13, which PageSpeed Insights runs too; Lighthouse 12 rejects
+      # the Content-Signal line in robots.txt. Dependabot does not see this pin: bump it by hand.
       - name: Run Lighthouse CI
-        uses: treosh/lighthouse-ci-action@v12
+        env:
+          LHCI_VERSION: 0.16.1
+        run: pnpm dlx "@lhci/cli@${LHCI_VERSION}" autorun --config=lighthouserc.yml
+
+      - name: Upload the Lighthouse reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
         with:
-          configPath: site/lighthouserc.yml
-          uploadArtifacts: true
+          name: lighthouse
+          path: site/.lighthouseci/
+          include-hidden-files: true
 
   indexnow:
     needs: deploy
