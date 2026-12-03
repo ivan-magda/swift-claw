@@ -23,6 +23,7 @@ required.
 | `src/content/site.ts` | All copy: hero, the three night-shift moments, cards, film titles and descriptions, install prompt |
 | `src/content/media.ts` | Reads `src/assets/demos/manifest.json` and resolves the hashed film URLs |
 | `src/content/markdown.ts` | `/index.md` and `/llms.txt`, generated from `site.ts` |
+| `src/pages/404.astro` | The not-found page; Pages serves it with status 404 for any unknown path |
 | `src/components/` | One component per page section |
 | `src/scripts/` | Clock, dial, rain, film player, copy buttons; each degrades to plain HTML without JS |
 | `src/styles/site.css` | The whole stylesheet, inlined into the page at build time |

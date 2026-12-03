@@ -1,0 +1,106 @@
+---
+// Cloudflare Pages serves dist/404.html with status 404 for any path that matches no file.
+// Without it, Pages treats the site as a single-page app and answers every path with the home
+// page and status 200.
+import "../styles/site.css";
+import { Font, Picture } from "astro:assets";
+// The hero scene, cropped closer: only the cat (awake now) and the screen differ.
+import notFound from "../assets/not-found.webp";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page not found · swift-claw</title>
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#111020" />
+    <meta name="color-scheme" content="dark" />
+
+    <Font cssVariable="--font-pixel" preload />
+    <Font cssVariable="--font-body" preload />
+    <Font cssVariable="--font-mono" />
+
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="frame" id="home">
+      <Header home="/" />
+      <main id="main" class="lost">
+        <div class="copy">
+          <p class="eyebrow">
+            <span class="pixel-glint" aria-hidden="true"></span> 404 · Page not found
+          </p>
+          <h1>Wrong <span>window.</span></h1>
+          <p class="intro">You woke the cat. There is no page at this address.</p>
+          <a class="pixel-btn" href="/">Back home</a>
+        </div>
+        <figure class="art">
+          <Picture
+            src={notFound}
+            formats={["avif"]}
+            fallbackFormat="webp"
+            widths={[480, 760]}
+            sizes="(max-width: 850px) calc(100vw - 42px), min(48vw, 760px)"
+            alt="A ginger cat sits up on the windowsill and looks out. Behind it, the computer screen reads 404."
+            priority
+          />
+        </figure>
+      </main>
+      <Footer />
+    </div>
+  </body>
+</html>
+
+<style>
+  /* Fill the window between the top bar (74px) and the footer (84px). */
+  .lost {
+    min-height: calc(100dvh - 158px);
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    align-items: center;
+    gap: clamp(32px, 5vw, 88px);
+    padding: clamp(48px, 7vw, 110px) var(--pad);
+  }
+
+  .copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  h1 {
+    font-size: clamp(72px, 8.4vw, 150px);
+    line-height: 0.8;
+  }
+
+  .art {
+    margin: 0;
+    border: 1px solid #4d405b;
+    box-shadow: 6px 6px 0 #0a0814;
+    background: var(--deep);
+  }
+
+  .art :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  @media (max-width: 850px) {
+    .lost {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: center;
+    }
+
+    .art {
+      order: -1;
+    }
+  }
+</style>
