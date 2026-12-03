@@ -65,7 +65,8 @@ The page requests no video until someone chooses a film. The player then picks A
   IndexNow;
 - a pull request from this repository deploys a preview at `pr-<number>.swift-claw.pages.dev`
   (Pages serves previews with `X-Robots-Tag: noindex`);
-- a pull request from a fork only builds;
+- a pull request from a fork or from Dependabot (weekly updates of `site/` dependencies) only
+  builds;
 - a manual run (Run workflow) redeploys production on `main` and only builds on any other ref.
   For a preview of a branch, open a draft pull request.
 

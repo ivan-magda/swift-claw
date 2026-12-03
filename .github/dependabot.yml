@@ -25,3 +25,15 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+  - package-ecosystem: "npm"
+    # The landing page; Dependabot reads its pnpm lockfile. site.yml builds these pull requests
+    # but does not deploy them: Dependabot runs get no deploy secrets.
+    directory: "/site"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      # Major releases, such as a new Astro, arrive one per pull request.
+      site-dependencies:
+        update-types: ["minor", "patch"]

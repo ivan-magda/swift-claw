@@ -2,7 +2,8 @@ name: Site
 
 # Builds the landing page in site/ and deploys it to Cloudflare Pages (project "swift-claw").
 # A push to main deploys production (swift-claw.ivanmagda.dev); a pull request from this
-# repository deploys a preview. Pull requests from forks only build, since they get no secrets.
+# repository deploys a preview. Pull requests from forks and from Dependabot only build, since
+# they get no deploy secrets.
 # A manual run deploys only on main; on any other ref it just builds.
 on:
   push:
@@ -69,15 +70,16 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REF: ${{ github.ref }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
           if [ "$EVENT" = "pull_request" ]; then
-            if [ "$HEAD_REPO" != "$REPO" ]; then
+            if [ "$HEAD_REPO" != "$REPO" ] || [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
               echo "deploy=false" >> "$GITHUB_OUTPUT"
-              echo "::notice::Fork pull request: built, not deployed."
+              echo "::notice::Pull request from a fork or from Dependabot: built, not deployed."
               exit 0
             fi
             # Never a ref name: a pull request from main would deploy production, and wrangler-action
