@@ -2,6 +2,9 @@
 import { Picture } from "astro:assets";
 import nightDesk from "../assets/night-desk.webp";
 import { hero, site } from "../content/site";
+
+// 750 and 828 serve full-width phones at 2x (375-414 CSS px), which would otherwise get 960.
+const heroWidths = [640, 750, 828, 960, 1280, 1536];
 ---
 
 <section class="hero" aria-labelledby="headline">
@@ -10,7 +13,7 @@ import { hero, site } from "../content/site";
       src={nightDesk}
       formats={["avif"]}
       fallbackFormat="webp"
-      widths={[640, 960, 1280, 1536]}
+      widths={heroWidths}
       sizes="(max-width: 850px) 100vw, min(69vw, 1380px)"
       alt={hero.imageAlt}
       priority
