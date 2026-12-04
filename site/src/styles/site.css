@@ -195,14 +195,74 @@ footer a:hover {
 .scene {
   left: 31%;
   overflow: hidden;
+  container-type: size;
+  --art-x: 56%;
+  --art-y: 59%;
 }
 
-.scene img {
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
-  object-position: 56% 59%;
+/* Keep the painted room and its hotspot on the same 1536 × 1024 cover crop. */
+.scene-art {
+  position: absolute;
+  width: max(100cqw, 150cqh);
+  aspect-ratio: 3 / 2;
+  left: var(--art-x);
+  top: var(--art-y);
+  transform: translate(calc(-1 * var(--art-x)), calc(-1 * var(--art-y)));
+}
+
+.scene-art img {
   display: block;
+  width: 100%;
+  height: auto;
+}
+
+.crt-link {
+  position: absolute;
+  left: calc(714 / 1536 * 100%);
+  top: calc(507 / 1024 * 100%);
+  width: calc(260 / 1536 * 100%);
+  aspect-ratio: 260 / 176;
+}
+
+.crt-art { display: block; width: 100%; }
+.crt-inbox, .crt-run { opacity: 0; }
+
+.crt-link:is(:hover, :focus-visible) .crt-art {
+  filter: brightness(1.14);
+}
+.crt-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Stay on the PR when motion is reduced. While in view the three beats share a loop. */
+@media (prefers-reduced-motion: no-preference) {
+  .crt-link.in-view :is(.crt-inbox, .crt-run, .crt-result) {
+    animation-duration: 6s;
+    animation-iteration-count: infinite;
+  }
+  .crt-link.in-view .crt-inbox { animation-name: crt-message; }
+  .crt-link.in-view .crt-run { animation-name: crt-lines; }
+  .crt-link.in-view .crt-result { animation-name: crt-done; }
+}
+
+@keyframes crt-message {
+  0% { opacity: 0; transform: translate(-8px, 5px); }
+  10%, 32% { opacity: 1; transform: none; }
+  35%, 100% { opacity: 0; }
+}
+
+@keyframes crt-lines {
+  0%, 34% { opacity: 0; clip-path: inset(0 0 100%) fill-box; }
+  35% { opacity: 1; clip-path: inset(0 0 76%) fill-box; animation-timing-function: steps(4, end); }
+  62%, 70% { opacity: 1; clip-path: inset(0) fill-box; }
+  71%, 100% { opacity: 0; }
+}
+
+@keyframes crt-done {
+  0%, 70% { opacity: 0; }
+  72%, 95% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 .rain {
@@ -1394,10 +1454,8 @@ dialog::backdrop {
     order: 2;
     width: 100%;
     aspect-ratio: 1.72;
-  }
-
-  .scene img {
-    object-position: center 55%;
+    --art-x: 50%;
+    --art-y: 55%;
   }
 
   .hero-shade {
