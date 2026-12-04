@@ -1,46 +1,79 @@
 ---
 import { Picture } from "astro:assets";
 import nightDesk from "../assets/night-desk.webp";
+import CrtScreen from "./CrtScreen.astro";
+import { demoMedia } from "../content/media";
 import { hero } from "../content/site";
 
 // 750 and 828 serve full-width phones at 2x (375-414 CSS px), which would otherwise get 960.
+const film = "coder-approval";
+const demoHref = demoMedia(film)?.h264.url ?? "#films";
 const heroWidths = [640, 750, 828, 960, 1280, 1536];
 ---
 
 <section class="hero" aria-labelledby="headline">
-  <div class="scene" id="scene">
-    <Picture
-      src={nightDesk}
-      formats={["avif"]}
-      fallbackFormat="webp"
-      widths={heroWidths}
-      sizes="(max-width: 850px) 100vw, min(69vw, 1380px)"
-      alt={hero.imageAlt}
-      priority
-    />
-    <canvas class="rain" aria-hidden="true"></canvas>
-  </div>
-  <div class="hero-shade"></div>
-  <div class="herocopy">
-    <p class="eyebrow"><span class="pixel-glint" aria-hidden="true"></span> {hero.eyebrow}</p>
-    <h1 id="headline">{hero.headline[0]} <span>{hero.headline[1]}</span></h1>
-    <p class="intro">{hero.intro}</p>
-    <a class="pixel-btn" href="#shift"
-      ><i class="pixel-play" aria-hidden="true"></i>Explore the night shift</a
+    <div class="scene" id="scene">
+        <div class="scene-art">
+            <Picture
+                src={nightDesk}
+                formats={["avif"]}
+                fallbackFormat="webp"
+                widths={heroWidths}
+                sizes="(max-width: 850px) 100vw, min(69vw, 1380px)"
+                alt={hero.imageAlt}
+                priority
+            />
+            <a
+                class="crt-link"
+                tabindex="-1"
+                href={demoHref}
+                data-demo={film}
+                data-from="monitor"
+                aria-label={hero.demoLabel}
+                aria-haspopup="dialog"
+            >
+                <CrtScreen />
+            </a>
+        </div>
+        <canvas class="rain" aria-hidden="true"></canvas>
+    </div>
+    <div class="hero-shade"></div>
+    <div class="herocopy">
+        <p class="eyebrow">
+            <span class="pixel-glint" aria-hidden="true"></span> {hero.eyebrow}
+        </p>
+        <h1 id="headline">
+            {hero.headline[0]} <span>{hero.headline[1]}</span>
+        </h1>
+        <p class="intro">{hero.intro}</p>
+        <a
+            class="pixel-btn"
+            href={demoHref}
+            data-demo={film}
+            data-from="hero"
+            aria-haspopup="dialog"
+        >
+            <i class="pixel-play" aria-hidden="true"></i>
+            {hero.demoLabel}
+        </a>
+    </div>
+    <button
+        class="weather"
+        type="button"
+        aria-pressed="false"
+        data-umami-event="rain-toggle"
     >
-  </div>
-  <button
-    class="weather"
-    type="button"
-    aria-pressed="false"
-    data-umami-event="rain-toggle"
-  >
-    <svg viewBox="0 0 15 15" aria-hidden="true" shape-rendering="crispEdges">
-      <path
-        fill="currentColor"
-        d="M6 1h3v1h2v1h2v1h1v2h1v1H0V6h1V4h1V3h2V2h2zM7 8h1v5H7v1H5v-1H4v-2h1v2h2z"></path>
-    </svg>
-    <span>Window rain</span>
-    <span class="switch" aria-hidden="true"></span>
-  </button>
+        <svg
+            viewBox="0 0 15 15"
+            aria-hidden="true"
+            shape-rendering="crispEdges"
+        >
+            <path
+                fill="currentColor"
+                d="M6 1h3v1h2v1h2v1h1v2h1v1H0V6h1V4h1V3h2V2h2zM7 8h1v5H7v1H5v-1H4v-2h1v2h2z"
+            ></path>
+        </svg>
+        <span>Window rain</span>
+        <span class="switch" aria-hidden="true"></span>
+    </button>
 </section>

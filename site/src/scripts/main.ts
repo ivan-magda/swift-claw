@@ -10,3 +10,10 @@ initRain();
 initPlayer();
 initCopy();
 initSkyline();
+
+const monitor = document.querySelector(".crt-link");
+if (monitor) {
+  new IntersectionObserver(([entry]) => {
+    monitor.classList.toggle("in-view", Boolean(entry?.isIntersecting));
+  }).observe(monitor);
+}

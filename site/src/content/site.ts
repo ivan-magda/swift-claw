@@ -23,6 +23,7 @@ export const hero = {
   eyebrow: "A personal AI assistant",
   headline: ["Always", "home."],
   intro: "swift-claw lives on your machine. Reach it from Telegram, wherever you are.",
+  demoLabel: "Watch it open a pull request",
   imageAlt: "An empty desk glows in a city apartment window. A cat sleeps beside the computer.",
 } as const;
 
