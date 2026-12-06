@@ -68,12 +68,14 @@ struct DraftStopLifecycleTests {
     // given
     let tool = ApprovedProgressTool()
     let stopped = AsyncGate()
+    let markupEditGate = AsyncGate()
     let (harness, drafts) = try Self.makeHarness(
       scripts: Self.approvalScript,
       tools: [tool],
-      transport: stoppedTransport(signal: stopped)
+      transport: stoppedTransport(signal: stopped, markupEditGate: markupEditGate)
     )
     defer {
+      markupEditGate.open()
       harness.removeFiles()
     }
     _ = await harness.router.handle(rawUpdate: textUpdate(id: 1, from: 7, text: "write"))
@@ -89,6 +91,9 @@ struct DraftStopLifecycleTests {
       presentations: harness.presentations,
       logger: TestLog.silent
     ).drainOnce()
+    let promptMessageID = try #require(
+      try harness.stores.approvals.approval(id: approval.id)?.promptMessageID
+    )
     #expect(await drafts.waitingSeen.waitUntilOpen())
     let draftID = try #require(await drafts.drafts.first?.draftID)
 
@@ -96,7 +101,14 @@ struct DraftStopLifecycleTests {
     let outcome = await harness.router.handle(
       rawUpdate: draftStopUpdate(id: 2, chat: 7, draftID: draftID)
     )
+    // Let the edit complete only after Stop has cancelled the run's task.
+    markupEditGate.open()
     #expect(await stopped.waitUntilOpen())
+    #expect(
+      await harness.transport.markupEdits.contains(
+        .init(chatID: 7, messageID: promptMessageID, replyMarkup: nil)
+      )
+    )
     _ = await harness.router.handle(
       rawUpdate: callbackUpdate(id: 3, from: 7, data: approveData(approval.nonce))
     )
