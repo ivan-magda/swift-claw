@@ -500,7 +500,6 @@ private extension ExecuteCodeTool {
       partial + stage.bytes
     }
     let preview = """
-      Script (\(recorded.language.rawValue)):
       \(redactor.redact(raw.code))
 
       \(stagedInputsSummary(recorded.stage))
