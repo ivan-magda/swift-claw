@@ -56,14 +56,8 @@ struct CommandHandlers: Sendable {
   }
 
   func applyStopEffects(_ result: StopCommandResult) async {
-    // Signal the coordinator BEFORE cancelling the lane. Cancelling first would race the parked
-    // waiter: `lane.cancel` cancels the very Task suspended in `ApprovalWaiter.park`, whose
-    // `awaitResolution` cancellation path resumes the waiter with `nil` — if that wins the race
-    // against this signal, `park` returns early and never fills the synthetic observation, leaving
-    // a dangling tool_call on the now-terminal run. Signalling first delivers a real `.denied` to
-    // the still-registered waiter, and there is no suspension point between its resume and the
-    // synchronous observation-fill write, so the subsequent cancel can only no-op an already
-    // resumed task. (Deliberate deviation from the plan's literal Step 13 ordering.)
+    // Signal first so the waiter receives the decision and fills the tool observation.
+    // Cancelling first could wake it without a decision and skip cleanup.
     for approvalID in result.resolvedApprovalIDs {
       await coordinator.signal(.denied(.cancelled), forApprovalID: approvalID)
     }
@@ -105,11 +99,7 @@ struct CommandHandlers: Sendable {
 
     notifyJournal()
 
-    // Signal the coordinator BEFORE cancelling the lane — same race as `/stop` (see `stop`):
-    // cancelling first can let the parked waiter's `nil`-resume win over this signal, so `park`
-    // exits without filling the synthetic observation. Signalling first delivers a real
-    // `.superseded` to the still-registered waiter, whose observation-fill write then runs before
-    // the cancel can interrupt it. (Deliberate deviation from the plan's literal Step 13 ordering.)
+    // As in applyStopEffects, deliver the decision before cancelling the waiter's task.
     for approvalID in result.resolvedApprovalIDs {
       await coordinator.signal(.denied(.superseded), forApprovalID: approvalID)
     }

@@ -89,6 +89,7 @@ actor RecordingTransport: TelegramTransport {
   private(set) var lastAllowedUpdates: [String] = []
 
   private let onSend: @Sendable (String) -> Void
+  private let markupEditGate: AsyncGate?
   private var batches: [[RawUpdate]]
   private let onExhausted: TelegramError?
   private let sendError: TelegramError?
@@ -112,9 +113,11 @@ actor RecordingTransport: TelegramTransport {
     sendError: TelegramError? = nil,
     richError: TelegramError? = nil,
     failSendAtAttempt: Int? = nil,
+    markupEditGate: AsyncGate? = nil,
     onSend: @escaping @Sendable (String) -> Void = { _ in }
   ) {
     self.onSend = onSend
+    self.markupEditGate = markupEditGate
     self.batches = batches
     self.onExhausted = onExhausted
     self.sendError = sendError
@@ -203,6 +206,8 @@ actor RecordingTransport: TelegramTransport {
   }
 
   func editMessageReplyMarkup(chatID: Int64, messageID: Int64, replyMarkup: String?) async throws {
+    await markupEditGate?.wait()
+    try Task.checkCancellation()
     markupEdits.append(MarkupEdit(chatID: chatID, messageID: messageID, replyMarkup: replyMarkup))
   }
 

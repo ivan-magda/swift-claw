@@ -171,10 +171,13 @@ struct RegistrationTurn: TurnDispatching {
 
 // MARK: - Stop Acknowledgement
 
-func stoppedTransport(signal: AsyncGate) -> RecordingTransport {
-  RecordingTransport(onSend: { text in
-    if text == CommandReplies.stopped {
-      signal.open()
+func stoppedTransport(signal: AsyncGate, markupEditGate: AsyncGate? = nil) -> RecordingTransport {
+  RecordingTransport(
+    markupEditGate: markupEditGate,
+    onSend: { text in
+      if text == CommandReplies.stopped {
+        signal.open()
+      }
     }
-  })
+  )
 }

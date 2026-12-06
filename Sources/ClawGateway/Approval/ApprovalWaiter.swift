@@ -350,11 +350,17 @@ private extension ApprovalWaiter {
     guard let promptMessageID = approval.promptMessageID else {
       return
     }
-    try? await callbacks.editMessageReplyMarkup(
-      chatID: approval.ownerUserID,
-      messageID: promptMessageID,
-      replyMarkup: nil
-    )
+
+    // Stop can cancel the waiter before or during this edit. Give the request its own task
+    // and join it so the draft Stop acknowledgement waits for keyboard cleanup.
+    let edit = Task { [callbacks] in
+      try await callbacks.editMessageReplyMarkup(
+        chatID: approval.ownerUserID,
+        messageID: promptMessageID,
+        replyMarkup: nil
+      )
+    }
+    try? await edit.value
   }
 }
 
