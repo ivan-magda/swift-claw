@@ -13,6 +13,24 @@ public enum TelegramCardMarkdown {
     htmlBlocks(value, opening: "<p><b>\(label):</b> ", closing: "</p>", preformatted: false)
   }
 
+  /// A tool name or target stays inline unless Markdown would change its contents or a split
+  /// would separate its delimiters. The block form keeps the same value readable on plain retry.
+  public static func codeField(label: String, value: String) -> String {
+    let heading = "**\(label)**"
+    let inline = "\(heading) `\(value)`"
+
+    let needsBlock =
+      inline.utf8.count > ReplySplitter.limit
+      || value.contains("`")
+      || value.contains(where: \.isNewline)
+      || (value.hasPrefix(" ") && value.hasSuffix(" "))
+    if needsBlock {
+      return paragraphs([heading, indentedPreview(value)])
+    }
+
+    return inline
+  }
+
   public static func literal(_ value: String) -> String {
     htmlBlocks(value, opening: "<pre>", closing: "</pre>", preformatted: true)
   }
@@ -21,9 +39,12 @@ public enum TelegramCardMarkdown {
   public static func indentedPreview(_ value: String) -> String {
     let indent = "    "
     let blocks = boundedBlocks(value, opening: indent) { character in
-      character.isNewline
-        ? String(character) + indent
-        : String(character)
+      switch character {
+      case "\r", "\n", "\r\n":
+        String(character) + indent
+      default:
+        String(character)
+      }
     }
     return paragraphs(blocks)
   }

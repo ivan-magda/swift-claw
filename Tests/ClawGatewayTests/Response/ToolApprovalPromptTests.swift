@@ -57,9 +57,9 @@ struct ToolApprovalPromptTests {
     let input = ToolApprovalPrompt.Input(
       recorded: recorded(
         tool: "file_write",
-        target: "/workspace/notes/plan.md",
+        target: "/workspace/__draft__/a&b.md",
         reason: .askTier,
-        blastRadius: "create, 1.2 KB"
+        blastRadius: "Create a new file · 1.2 KB"
       ),
       taintBanner: false,
       privilegedFileBanner: false
@@ -69,9 +69,9 @@ struct ToolApprovalPromptTests {
     let text = ToolApprovalPrompt.text(for: input)
 
     // then — structural fields only (TESTING §7.2): tool, fully-resolved target, blast radius
-    #expect(text.contains("file_write"))
-    #expect(text.contains("/workspace/notes/plan.md"))
-    #expect(text.contains("create, 1.2 KB"))
+    #expect(text.hasPrefix("**Approve:** `file_write`\n\n"))
+    #expect(text.contains("**Path:** `/workspace/__draft__/a&b.md`"))
+    #expect(text.contains("Create a new file · 1.2 KB"))
   }
 
   @Test
@@ -93,7 +93,8 @@ struct ToolApprovalPromptTests {
     let text = ToolApprovalPrompt.text(for: input)
 
     // then
-    #expect(text.contains(target))
+    #expect(text.contains("**Target:** `\(target)`"))
+    #expect(text.contains("holds private data"))
   }
 
   @Test
@@ -190,7 +191,7 @@ struct ToolApprovalPromptTests {
         $0.contains("/w/a.md") && !$0.contains("create, 5 B")
       }
     )
-    #expect(blocks.contains("Preview:"))
+    #expect(blocks.contains("**Preview:**"))
     #expect(blocks.contains("    hello\n    \n      indented\n    ```\n    </pre>"))
     #expect(ToolApprovalPrompt.text(for: withoutPreview).contains("Preview") == false)
   }
@@ -272,7 +273,15 @@ struct ToolApprovalPromptTests {
         $0.payload.count <= ReplySplitter.limit
       }
     )
-    #expect(chunks.map(\.payload).joined().contains(target))
+    let targetParts = chunks.flatMap { chunk in
+      chunk.payload.components(separatedBy: "\n\n").filter { block in
+        block.hasPrefix("    ")
+      }
+    }
+    let recoveredTarget = targetParts.map { block in
+      block.dropFirst(4)
+    }.joined()
+    #expect(recoveredTarget == target)
     #expect(chunks.map(\.stepIndex) == Array(0..<chunks.count))
     #expect(
       chunks.dropLast().allSatisfy {

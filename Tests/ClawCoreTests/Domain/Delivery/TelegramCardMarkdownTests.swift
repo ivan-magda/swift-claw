@@ -5,6 +5,18 @@ import Testing
 @Suite
 struct TelegramCardMarkdownTests {
   @Test
+  func targetContainingBackticksDisplaysAsLiteralText() {
+    // given
+    let path = "/workspace/`draft`/[notes].md"
+
+    // when
+    let field = TelegramCardMarkdown.codeField(label: "Target:", value: path)
+
+    // then
+    #expect(field == "**Target:**\n\n    /workspace/`draft`/[notes].md")
+  }
+
+  @Test
   func literalBlocksStayBoundedAndKeepAdversarialContentLiteral() {
     // given
     let text =

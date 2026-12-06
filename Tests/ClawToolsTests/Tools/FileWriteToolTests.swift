@@ -253,10 +253,9 @@ struct FileWriteToolTests {
     )
 
     // then — §5.4 blast radius (create vs overwrite + byte count) + secret-redacted preview
-    #expect(overwritePresentation.blastRadius.hasPrefix("overwrite"))
-    #expect(overwritePresentation.blastRadius.contains("B"))
+    #expect(overwritePresentation.blastRadius == "Replace existing contents · 23 B")
     #expect(overwritePresentation.contentPreview?.contains("sk-verysecretvalue1") == false)
-    #expect(createPresentation.blastRadius.hasPrefix("create"))
+    #expect(createPresentation.blastRadius == "Create a new file · 2 B")
     #expect(createPresentation.warnings.isEmpty)
   }
 
