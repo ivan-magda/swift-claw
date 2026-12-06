@@ -27,7 +27,7 @@ struct CoderCompletionReport: Sendable {
     blocks += ["### Details", field("Job ID", job.id.uuidString)]
     blocks += executionEvidence(result)
 
-    return CoderCardMarkdown.split(text: blocks.joined(separator: "\n\n"))
+    return TelegramCardMarkdown.split(text: TelegramCardMarkdown.paragraphs(blocks))
       .enumerated()
       .map { index, payload in
         OutboxChunk(
@@ -44,7 +44,7 @@ struct CoderCompletionReport: Sendable {
 
 private extension CoderCompletionReport {
   func field(_ label: String, _ value: String) -> String {
-    CoderCardMarkdown.field(label: label, value: redact(value))
+    TelegramCardMarkdown.field(label: label, value: redact(value))
   }
 
   func workspaceEvidence(_ result: CoderResult) -> [String] {
@@ -53,7 +53,7 @@ private extension CoderCompletionReport {
     if let files = result.changedFiles {
       blocks.append(field("Observed changed files", files.isEmpty ? "none" : "\(files.count)"))
       if !files.isEmpty {
-        blocks.append(CoderCardMarkdown.literal(redact(files.joined(separator: "\n"))))
+        blocks.append(TelegramCardMarkdown.literal(redact(files.joined(separator: "\n"))))
       }
     } else {
       blocks.append(field("Changed-file comparison", "unavailable"))
@@ -82,10 +82,13 @@ private extension CoderCompletionReport {
   }
 
   func checkEvidence(_ checks: [String]) -> [String] {
-    ["### Checks (worker-reported)"]
-      + (checks.isEmpty
-        ? [field("Checks", "not reported")]
-        : [CoderCardMarkdown.literal(redact(checks.joined(separator: "\n")))])
+    let heading = "### Checks (worker-reported)"
+    if checks.isEmpty {
+      return [heading, field("Checks", "not reported")]
+    }
+
+    let reportedChecks = checks.joined(separator: "\n")
+    return [heading, TelegramCardMarkdown.literal(redact(reportedChecks))]
   }
 
   func executionEvidence(_ result: CoderResult) -> [String] {
@@ -93,15 +96,18 @@ private extension CoderCompletionReport {
     let startingCommit =
       result.startingCommit ?? (result.baselineObserved ? "none (unborn HEAD)" : "unavailable")
     var blocks = [field("Starting commit (\(baseline))", startingCommit)]
+
     if let commit = result.commit {
       blocks.append(field("Commit (observed)", commit))
     }
     if let author = result.commitAuthor {
       blocks.append(field("Commit author (observed)", author))
     }
+
     if let actor = result.githubActor {
       blocks.append(field("GitHub actor (confirmed PR)", actor))
     }
+
     if let usage = result.reportedUsage {
       let values =
         usage
@@ -115,6 +121,7 @@ private extension CoderCompletionReport {
     } else {
       blocks.append(field("Usage (worker-reported)", "unavailable"))
     }
+
     return blocks
   }
 }

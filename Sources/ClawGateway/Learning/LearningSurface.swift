@@ -10,6 +10,10 @@ enum LearningSurface {
     case detail
   }
 
+  static func renderPromotionDetail(_ view: ReadableJobLearningView) -> String {
+    TelegramCardMarkdown.paragraphs(readableDetailLines(view))
+  }
+
   static func render(_ views: [JobLearningView], style: Style = .detail) -> String {
     switch style {
     case .list:
@@ -91,11 +95,11 @@ private extension LearningSurface {
         Run /doctor and inspect the daemon logs; this read did not change or repair stored state.
         """
     case .readable(let readable):
-      return readableDetail(readable)
+      return readableDetailLines(readable).joined(separator: "\n")
     }
   }
 
-  static func readableDetail(_ view: ReadableJobLearningView) -> String {
+  static func readableDetailLines(_ view: ReadableJobLearningView) -> [String] {
     var lines = [
       "Schedule \(view.job.jobID) · \(view.job.label)",
       "status: \(view.job.status.rawValue)",
@@ -117,7 +121,7 @@ private extension LearningSurface {
     for warning in view.warnings {
       lines.append("warning: \(warningText(warning))")
     }
-    return lines.joined(separator: "\n")
+    return lines
   }
 
   static func trialLines(_ trial: LearningTrialView?, timezone: TimeZone) -> [String] {

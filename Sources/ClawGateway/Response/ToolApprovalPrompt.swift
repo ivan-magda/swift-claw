@@ -35,36 +35,11 @@ enum ToolApprovalPrompt {
   /// secret-redacted preview, and scan warnings — assembled in a fixed order so the owner can
   /// judge risk at a glance.
   static func text(for input: Input) -> String {
-    if input.recorded.reason == .coderSubmit {
-      return coderText(for: input)
-    }
-    let recorded = input.recorded
-    var lines: [String] = [headline(tool: recorded.tool, reason: recorded.reason)]
-
-    if input.taintBanner {
-      lines.append(taintBannerText)
-    }
-    // Fully resolved, never truncated: absolute path after symlink/`..` resolution, or
-    // the full URL including query.
-    lines.append("Target: \(recorded.canonicalTarget)")
-    lines.append("Effect: \(recorded.presentation.blastRadius)")
-
-    if input.privilegedFileBanner {
-      lines.append(privilegedFileBannerText)
-    }
-
-    if let preview = recorded.presentation.contentPreview {
-      lines.append("Preview:")
-      lines.append(preview)
-    }
-
-    for warning in recorded.presentation.warnings {
-      lines.append("⚠ \(warning)")
-    }
-
-    lines.append(instructionText)
-
-    return lines.joined(separator: "\n")
+    let blocks =
+      input.recorded.reason == .coderSubmit
+      ? coderBlocks(for: input)
+      : toolBlocks(for: input)
+    return TelegramCardMarkdown.paragraphs(blocks)
   }
 
   /// The prompt as ready-to-enqueue outbox chunks. One chunk in the common case; a prompt that
@@ -74,13 +49,7 @@ enum ToolApprovalPrompt {
   /// and the suspend commit stamps `approval_id` onto exactly that keyboard-carrying chunk
   /// (`enqueuePromptChunks`), so button disarm keeps working across a split.
   static func chunks(for input: Input, chatID: Int64, nonce: String) -> [OutboxChunk] {
-    let prompt = text(for: input)
-    let parts =
-      if input.recorded.reason == .coderSubmit {
-        CoderCardMarkdown.split(text: prompt)
-      } else {
-        ReplySplitter.split(text: prompt)
-      }
+    let parts = TelegramCardMarkdown.split(text: text(for: input))
     return parts.enumerated().map { index, payload in
       OutboxChunk(
         stepIndex: index,
@@ -97,30 +66,65 @@ enum ToolApprovalPrompt {
 // MARK: - Prompt Composition
 
 private extension ToolApprovalPrompt {
-  static func coderText(for input: Input) -> String {
+  static func toolBlocks(for input: Input) -> [String] {
+    let recorded = input.recorded
+    var blocks = [headline(tool: recorded.tool, reason: recorded.reason)]
+
+    if input.taintBanner {
+      blocks.append(taintBannerText)
+    }
+    // Fully resolved, never truncated: absolute path after symlink/`..` resolution, or
+    // the full URL including query.
+    blocks.append("Target: \(recorded.canonicalTarget)")
+    blocks.append("Effect: \(recorded.presentation.blastRadius)")
+
+    if input.privilegedFileBanner {
+      blocks.append(privilegedFileBannerText)
+    }
+
+    if let preview = recorded.presentation.contentPreview {
+      blocks.append("Preview:")
+      blocks.append(TelegramCardMarkdown.indentedPreview(preview))
+    }
+
+    for warning in recorded.presentation.warnings {
+      blocks.append("⚠ \(warning)")
+    }
+
+    blocks.append(instructionText)
+
+    return blocks
+  }
+
+  static func coderBlocks(for input: Input) -> [String] {
     let recorded = input.recorded
     var blocks = [
       "## Coder approval",
       "Delegate this task to native Codex. Review the complete task and publication scope.",
     ]
+
     if input.taintBanner {
       blocks.append(taintBannerText)
     }
     if input.privilegedFileBanner {
       blocks.append(privilegedFileBannerText)
     }
+
     blocks.append(recorded.presentation.blastRadius)
     if let preview = recorded.presentation.contentPreview {
       blocks.append(preview)
     }
+
     for warning in recorded.presentation.warnings {
-      blocks.append(CoderCardMarkdown.field(label: "⚠ Native access", value: warning))
+      blocks.append(TelegramCardMarkdown.field(label: "⚠ Native access", value: warning))
     }
+
     if input.isGroup {
       blocks.append("Any member of this group can approve or deny this one action.")
     }
     blocks.append(instructionText)
-    return blocks.joined(separator: "\n\n")
+
+    return blocks
   }
 
   static let taintBannerText =
@@ -129,7 +133,7 @@ private extension ToolApprovalPrompt {
   static let privilegedFileBannerText =
     "⚠ PRIVILEGED FILE: this path feeds my system prompt / private-data tier."
 
-  /// The closing line of every approval prompt, plain or Coder card.
+  /// The closing line of every approval card.
   static let instructionText = "Tap Approve to allow this one action, or Deny to cancel."
 
   static func headline(tool: String, reason: ApprovalReason) -> String {

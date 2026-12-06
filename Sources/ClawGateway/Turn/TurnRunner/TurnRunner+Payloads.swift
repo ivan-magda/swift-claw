@@ -35,7 +35,7 @@ extension TurnRunner {
     guard parts.count > 1 else {
       return reply
     }
-    return parts.joined(separator: "\n\n")
+    return TelegramCardMarkdown.paragraphs(parts)
   }
 
   /// Splits an assistant reply into deterministic outbox chunks (grapheme-capped, FNV-1a hashed).

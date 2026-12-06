@@ -44,7 +44,7 @@ struct LearningPromotionRoutingTests {
     #expect(target.subjectDigest == String(promotionID))
     #expect(target.ownerUserID == 42)
     #expect(target.chatID == 42)
-    #expect(payload.contains(LearningDecisionResult.stale.rawValue))
+    #expect(payload.contains("\n\ndecision result: \(LearningDecisionResult.stale.rawValue)\n\n"))
   }
 }
 
