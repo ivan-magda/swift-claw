@@ -86,7 +86,7 @@ Pin a release with `curl … | CLAWD_VERSION=v0.2.0 sh`, read the
 [script source](install.sh) first, or follow the manual route in
 [docs/INSTALL.md](docs/INSTALL.md) (macOS 26+ arm64; Linux x86_64 with glibc 2.38+).
 
-Or [build from source](docs/INSTALL.md#build-from-source) with the pinned Swift 6.4 toolchain.
+Or [build from source](docs/INSTALL.md#build-from-source) with the Swift version in [`.swift-version`](.swift-version).
 Linux source builds also need `libsqlite3-dev`.
 
 ## Quick start

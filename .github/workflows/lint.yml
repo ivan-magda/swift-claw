@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
-      image: swift:6.4.0-noble
+      image: swift:6.4.2-noble
 
     steps:
       - name: Check out repository

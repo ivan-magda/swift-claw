@@ -2207,8 +2207,8 @@ empty healthy state.
   **platform floor is macOS 26**.
   Releases ship **macOS `arm64`** and **Linux `x86_64`** binaries using the
   [pinned toolchains](CODE_STYLE.md#setup). Each platform ships one executable. The Linux release uses
-  `--build-system native --static-swift-stdlib` to bundle the Swift runtime; Swift 6.4.0's default
-  Swift Build backend fails to link static Foundation
+  `--build-system native --static-swift-stdlib` to bundle the Swift runtime. Swift 6.4.0's default
+  Swift Build backend failed to link static Foundation
   ([upstream issue #1764](https://github.com/swiftlang/swift-build/issues/1764)). Ordinary builds
   and tests use the default backend. Both platforms link system `libsqlite3`.
   A musl **Static Linux SDK** → fully-static/distroless image is deferred: GRDB v7 declares SQLite
