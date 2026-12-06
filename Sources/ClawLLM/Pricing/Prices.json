@@ -7431,6 +7431,10 @@
     "inputUSDPerMTok": 2.49998,
     "outputUSDPerMTok": 12.49997
   },
+  "databricks/databricks-gemini-nano-banana-2-1": {
+    "inputUSDPerMTok": 1.87502,
+    "outputUSDPerMTok": 9.37503
+  },
   "databricks/databricks-gemma-3-12b": {
     "inputUSDPerMTok": 0.15001,
     "outputUSDPerMTok": 0.50001
@@ -7567,6 +7571,10 @@
     "inputUSDPerMTok": 1.99997,
     "outputUSDPerMTok": 9.99999
   },
+  "databricks/databricks-kimi-k3-1-pro-fast": {
+    "inputUSDPerMTok": 1.99997,
+    "outputUSDPerMTok": 9.99999
+  },
   "databricks/databricks-llama-4-maverick": {
     "inputUSDPerMTok": 0.50001,
     "outputUSDPerMTok": 1.50003
@@ -7610,6 +7618,10 @@
   "databricks/system.ai.gemini-4-hydrogen": {
     "inputUSDPerMTok": 1.87502,
     "outputUSDPerMTok": 9.37503
+  },
+  "databricks/system.ai.gemini-4-neon": {
+    "inputUSDPerMTok": 3,
+    "outputUSDPerMTok": 15
   },
   "databricks/system.ai.gpt-6-2-astra": {
     "inputUSDPerMTok": 8.00002,
@@ -9243,6 +9255,10 @@
     "inputUSDPerMTok": 0.15,
     "outputUSDPerMTok": 0.5
   },
+  "fireworks_ai/accounts/fireworks/models/glm-5p3-spot": {
+    "inputUSDPerMTok": 0.7,
+    "outputUSDPerMTok": 2.2
+  },
   "fireworks_ai/accounts/fireworks/models/gpt-oss-120b": {
     "inputUSDPerMTok": 0.15,
     "outputUSDPerMTok": 0.6
@@ -9263,9 +9279,17 @@
     "inputUSDPerMTok": 0.2,
     "outputUSDPerMTok": 0.2
   },
+  "fireworks_ai/accounts/fireworks/models/hy4-flash": {
+    "inputUSDPerMTok": 0.07,
+    "outputUSDPerMTok": 0.281
+  },
   "fireworks_ai/accounts/fireworks/models/inkling": {
     "inputUSDPerMTok": 1,
     "outputUSDPerMTok": 4.05
+  },
+  "fireworks_ai/accounts/fireworks/models/inkling-2-small": {
+    "inputUSDPerMTok": 0.3,
+    "outputUSDPerMTok": 1
   },
   "fireworks_ai/accounts/fireworks/models/internvl3-38b": {
     "inputUSDPerMTok": 0.9,
@@ -9935,6 +9959,10 @@
     "inputUSDPerMTok": 2,
     "outputUSDPerMTok": 6
   },
+  "fireworks_ai/accounts/fireworks/models/qwen4-max": {
+    "inputUSDPerMTok": 1.5,
+    "outputUSDPerMTok": 4.5
+  },
   "fireworks_ai/accounts/fireworks/models/qwq-32b": {
     "inputUSDPerMTok": 0.9,
     "outputUSDPerMTok": 0.9
@@ -10055,9 +10083,17 @@
     "inputUSDPerMTok": 2.1,
     "outputUSDPerMTok": 6.6
   },
+  "fireworks_ai/accounts/fireworks/routers/glm-5p3-flash-flex": {
+    "inputUSDPerMTok": 0.075,
+    "outputUSDPerMTok": 0.25
+  },
   "fireworks_ai/accounts/fireworks/routers/glm-5p3-flash-us": {
     "inputUSDPerMTok": 0.225,
     "outputUSDPerMTok": 0.75
+  },
+  "fireworks_ai/accounts/fireworks/routers/glm-5p3-flex": {
+    "inputUSDPerMTok": 0.7,
+    "outputUSDPerMTok": 2.2
   },
   "fireworks_ai/accounts/fireworks/routers/glm-5p3-spot": {
     "inputUSDPerMTok": 0.7,
@@ -10102,6 +10138,10 @@
   "fireworks_ai/accounts/fireworks/routers/kimi-k3-us": {
     "inputUSDPerMTok": 4.5,
     "outputUSDPerMTok": 22.5
+  },
+  "fireworks_ai/accounts/fireworks/routers/kimi-k3p1-pro-ultrafast": {
+    "inputUSDPerMTok": 5,
+    "outputUSDPerMTok": 25
   },
   "fireworks_ai/accounts/fireworks/routers/kimi-k3p1-pro-us": {
     "inputUSDPerMTok": 2.5,
@@ -12015,6 +12055,10 @@
     "inputUSDPerMTok": 10,
     "outputUSDPerMTok": 50
   },
+  "gpt-6-astra-healthcare": {
+    "inputUSDPerMTok": 10,
+    "outputUSDPerMTok": 50
+  },
   "gpt-6-astra-law": {
     "inputUSDPerMTok": 10,
     "outputUSDPerMTok": 50
@@ -12039,6 +12083,10 @@
     "inputUSDPerMTok": 2,
     "outputUSDPerMTok": 10
   },
+  "gpt-6.1-sol-healthcare": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 10
+  },
   "gpt-6.1-terra": {
     "inputUSDPerMTok": 1,
     "outputUSDPerMTok": 5
@@ -12047,11 +12095,19 @@
     "inputUSDPerMTok": 8,
     "outputUSDPerMTok": 40
   },
+  "gpt-6.2-astra-healthcare": {
+    "inputUSDPerMTok": 8,
+    "outputUSDPerMTok": 40
+  },
   "gpt-6.2-astra-law": {
     "inputUSDPerMTok": 8,
     "outputUSDPerMTok": 40
   },
   "gpt-6.2-sol": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 10
+  },
+  "gpt-6.2-sol-healthcare": {
     "inputUSDPerMTok": 2,
     "outputUSDPerMTok": 10
   },
@@ -12214,6 +12270,22 @@
   "hostinger_router/text-embedding-3-small": {
     "inputUSDPerMTok": 0.03,
     "outputUSDPerMTok": 0
+  },
+  "huawei_maas/deepseek-v4.1-flash": {
+    "inputUSDPerMTok": 0.3,
+    "outputUSDPerMTok": 1.2
+  },
+  "huawei_maas/deepseek-v4.1-flash-1017": {
+    "inputUSDPerMTok": 0.3,
+    "outputUSDPerMTok": 1.2
+  },
+  "huawei_maas/glm-5.2": {
+    "inputUSDPerMTok": 1.4,
+    "outputUSDPerMTok": 4.4
+  },
+  "huawei_maas/glm-5.3": {
+    "inputUSDPerMTok": 1.4,
+    "outputUSDPerMTok": 4.4
   },
   "hyperbolic/NousResearch/Hermes-3-Llama-3.1-70B": {
     "inputUSDPerMTok": 0.12,
@@ -15211,6 +15283,10 @@
     "inputUSDPerMTok": 0.02,
     "outputUSDPerMTok": 0
   },
+  "openrouter/antdigital/lingdt-decision-fast-1.0:free": {
+    "inputUSDPerMTok": 0,
+    "outputUSDPerMTok": 0
+  },
   "openrouter/anthracite-org/magnum-v4-72b": {
     "inputUSDPerMTok": 2.5,
     "outputUSDPerMTok": 5
@@ -15447,6 +15523,10 @@
     "inputUSDPerMTok": 0,
     "outputUSDPerMTok": 2500
   },
+  "openrouter/bytedance-seed/seed-tts-3-0": {
+    "inputUSDPerMTok": 20,
+    "outputUSDPerMTok": 0
+  },
   "openrouter/bytedance-seed/seedream-4.5": {
     "inputUSDPerMTok": 0,
     "outputUSDPerMTok": 0
@@ -15504,7 +15584,7 @@
     "outputUSDPerMTok": 0
   },
   "openrouter/cloudflare/clef-flash": {
-    "inputUSDPerMTok": 0.019,
+    "inputUSDPerMTok": 0.038,
     "outputUSDPerMTok": 0
   },
   "openrouter/cloudflare/clef-omni": {
@@ -15588,8 +15668,8 @@
     "outputUSDPerMTok": 0.95
   },
   "openrouter/deepseek/deepseek-r1-0528": {
-    "inputUSDPerMTok": 0.571,
-    "outputUSDPerMTok": 2.286
+    "inputUSDPerMTok": 0.5,
+    "outputUSDPerMTok": 2.18
   },
   "openrouter/deepseek/deepseek-v3.1-terminus": {
     "inputUSDPerMTok": 0.27,
@@ -15608,8 +15688,8 @@
     "outputUSDPerMTok": 0.18
   },
   "openrouter/deepseek/deepseek-v4-flash-0731": {
-    "inputUSDPerMTok": 0.0434,
-    "outputUSDPerMTok": 0.3
+    "inputUSDPerMTok": 0.0456,
+    "outputUSDPerMTok": 0.27
   },
   "openrouter/deepseek/deepseek-v4-flash-0731:batch": {
     "inputUSDPerMTok": 0.048,
@@ -15620,16 +15700,16 @@
     "outputUSDPerMTok": 0.6468
   },
   "openrouter/deepseek/deepseek-v4-pro": {
-    "inputUSDPerMTok": 0.9,
-    "outputUSDPerMTok": 1.5
+    "inputUSDPerMTok": 0.888188,
+    "outputUSDPerMTok": 1.5069
   },
   "openrouter/deepseek/deepseek-v4-pro-0813": {
-    "inputUSDPerMTok": 1.32,
-    "outputUSDPerMTok": 3.96
+    "inputUSDPerMTok": 0.0999,
+    "outputUSDPerMTok": 5
   },
   "openrouter/deepseek/deepseek-v4.1-flash": {
-    "inputUSDPerMTok": 0.0498,
-    "outputUSDPerMTok": 0.1992
+    "inputUSDPerMTok": 0.051,
+    "outputUSDPerMTok": 0.567
   },
   "openrouter/deepseek/deepseek-v4.1-flash-1017": {
     "inputUSDPerMTok": 0.3,
@@ -15642,10 +15722,6 @@
   "openrouter/deepseek/deepseek-v4.1-flash:batch": {
     "inputUSDPerMTok": 0.05,
     "outputUSDPerMTok": 0.15
-  },
-  "openrouter/dots-studio/dots-3-note-preview:free": {
-    "inputUSDPerMTok": 0,
-    "outputUSDPerMTok": 0
   },
   "openrouter/elevenlabs/eleven-flash-v2": {
     "inputUSDPerMTok": 40,
@@ -16048,12 +16124,16 @@
     "outputUSDPerMTok": 0.045
   },
   "openrouter/inclusionai/ling-3.1-flash": {
+    "inputUSDPerMTok": 0.075,
+    "outputUSDPerMTok": 0.225
+  },
+  "openrouter/inclusionai/ling-3.2-flash": {
+    "inputUSDPerMTok": 0.3,
+    "outputUSDPerMTok": 0.9
+  },
+  "openrouter/inclusionai/lingsante-3.1-air-vl": {
     "inputUSDPerMTok": 0.06,
     "outputUSDPerMTok": 0.18
-  },
-  "openrouter/inclusionai/ling-3.2-flash:free": {
-    "inputUSDPerMTok": 0,
-    "outputUSDPerMTok": 0
   },
   "openrouter/inference-net/schematron-v2-small": {
     "inputUSDPerMTok": 0.05,
@@ -16099,24 +16179,8 @@
     "inputUSDPerMTok": 0.2,
     "outputUSDPerMTok": 0.8
   },
-  "openrouter/kwaivgi/kling-v3.0-pro": {
-    "inputUSDPerMTok": 0,
-    "outputUSDPerMTok": 0
-  },
-  "openrouter/kwaivgi/kling-v3.0-std": {
-    "inputUSDPerMTok": 0,
-    "outputUSDPerMTok": 0
-  },
-  "openrouter/kwaivgi/kling-video-o1": {
-    "inputUSDPerMTok": 0,
-    "outputUSDPerMTok": 0
-  },
   "openrouter/liquid/d1-ultra": {
     "inputUSDPerMTok": 0.042,
-    "outputUSDPerMTok": 0
-  },
-  "openrouter/liquid/d1.1": {
-    "inputUSDPerMTok": 0.02,
     "outputUSDPerMTok": 0
   },
   "openrouter/liquid/d1.2": {
@@ -16148,16 +16212,16 @@
     "outputUSDPerMTok": 0.72
   },
   "openrouter/meta-llama/llama-3.1-8b-instruct": {
-    "inputUSDPerMTok": 0.02,
-    "outputUSDPerMTok": 0.04
+    "inputUSDPerMTok": 0.05,
+    "outputUSDPerMTok": 0.08
   },
   "openrouter/meta-llama/llama-3.2-3b-instruct": {
     "inputUSDPerMTok": 0.05,
     "outputUSDPerMTok": 0.33
   },
   "openrouter/meta-llama/llama-3.3-70b-instruct": {
-    "inputUSDPerMTok": 0.71,
-    "outputUSDPerMTok": 0.71
+    "inputUSDPerMTok": 0.59,
+    "outputUSDPerMTok": 0.79
   },
   "openrouter/meta-llama/llama-4-maverick": {
     "inputUSDPerMTok": 0.35,
@@ -16176,8 +16240,8 @@
     "outputUSDPerMTok": 0.5
   },
   "openrouter/meta/muse-glimmer-30b": {
-    "inputUSDPerMTok": 0.35,
-    "outputUSDPerMTok": 1.5
+    "inputUSDPerMTok": 0.3,
+    "outputUSDPerMTok": 1.2
   },
   "openrouter/meta/muse-glimmer-30b:batch": {
     "inputUSDPerMTok": 0.24,
@@ -16218,14 +16282,6 @@
   "openrouter/meta/muse-wonder": {
     "inputUSDPerMTok": 4,
     "outputUSDPerMTok": 20
-  },
-  "openrouter/microsoft/mai-image-2.5": {
-    "inputUSDPerMTok": 5,
-    "outputUSDPerMTok": 0
-  },
-  "openrouter/microsoft/mai-image-2.5-pro": {
-    "inputUSDPerMTok": 5,
-    "outputUSDPerMTok": 0
   },
   "openrouter/microsoft/mai-image-2.6": {
     "inputUSDPerMTok": 5,
@@ -16300,8 +16356,8 @@
     "outputUSDPerMTok": 0
   },
   "openrouter/minimax/minimax-m2.5": {
-    "inputUSDPerMTok": 0.27,
-    "outputUSDPerMTok": 0.95
+    "inputUSDPerMTok": 0.3,
+    "outputUSDPerMTok": 1.2
   },
   "openrouter/minimax/minimax-m2.7": {
     "inputUSDPerMTok": 0.6,
@@ -16331,6 +16387,10 @@
     "inputUSDPerMTok": 0.3,
     "outputUSDPerMTok": 0.9
   },
+  "openrouter/mistralai/codestral-2508:batch": {
+    "inputUSDPerMTok": 0.15,
+    "outputUSDPerMTok": 0.45
+  },
   "openrouter/mistralai/codestral-embed-2505": {
     "inputUSDPerMTok": 0.15,
     "outputUSDPerMTok": 0
@@ -16351,6 +16411,10 @@
     "inputUSDPerMTok": 0.15,
     "outputUSDPerMTok": 0.15
   },
+  "openrouter/mistralai/ministral-8b-2512:batch": {
+    "inputUSDPerMTok": 0.075,
+    "outputUSDPerMTok": 0.075
+  },
   "openrouter/mistralai/mistral-embed-2312": {
     "inputUSDPerMTok": 0.1,
     "outputUSDPerMTok": 0
@@ -16367,13 +16431,13 @@
     "inputUSDPerMTok": 0.5,
     "outputUSDPerMTok": 1.5
   },
+  "openrouter/mistralai/mistral-large-2512:batch": {
+    "inputUSDPerMTok": 0.25,
+    "outputUSDPerMTok": 0.75
+  },
   "openrouter/mistralai/mistral-large-4-0": {
     "inputUSDPerMTok": 0.7,
     "outputUSDPerMTok": 2.1
-  },
-  "openrouter/mistralai/mistral-medium-3": {
-    "inputUSDPerMTok": 0.44,
-    "outputUSDPerMTok": 2.2
   },
   "openrouter/mistralai/mistral-medium-3-5": {
     "inputUSDPerMTok": 1.5,
@@ -16382,10 +16446,6 @@
   "openrouter/mistralai/mistral-medium-3-5:batch": {
     "inputUSDPerMTok": 0.75,
     "outputUSDPerMTok": 3.75
-  },
-  "openrouter/mistralai/mistral-medium-3.1": {
-    "inputUSDPerMTok": 0.44,
-    "outputUSDPerMTok": 2.2
   },
   "openrouter/mistralai/mistral-nemo": {
     "inputUSDPerMTok": 0.029,
@@ -16402,6 +16462,10 @@
   "openrouter/mistralai/mistral-small-2603": {
     "inputUSDPerMTok": 0.15,
     "outputUSDPerMTok": 0.6
+  },
+  "openrouter/mistralai/mistral-small-2603:batch": {
+    "inputUSDPerMTok": 0.075,
+    "outputUSDPerMTok": 0.3
   },
   "openrouter/mistralai/mistral-small-3.1-24b-instruct": {
     "inputUSDPerMTok": 0.351,
@@ -16499,21 +16563,13 @@
     "inputUSDPerMTok": 16.6667,
     "outputUSDPerMTok": 0
   },
-  "openrouter/moonshotai/kimi-k2": {
-    "inputUSDPerMTok": 0.57,
-    "outputUSDPerMTok": 2.3
-  },
   "openrouter/moonshotai/kimi-k2-0905": {
     "inputUSDPerMTok": 0.6,
     "outputUSDPerMTok": 2.5
   },
-  "openrouter/moonshotai/kimi-k2-thinking": {
-    "inputUSDPerMTok": 0.6,
-    "outputUSDPerMTok": 2.5
-  },
   "openrouter/moonshotai/kimi-k2.5": {
-    "inputUSDPerMTok": 0.5,
-    "outputUSDPerMTok": 2.5
+    "inputUSDPerMTok": 0.6,
+    "outputUSDPerMTok": 3
   },
   "openrouter/moonshotai/kimi-k2.6": {
     "inputUSDPerMTok": 0.65,
@@ -16528,8 +16584,8 @@
     "outputUSDPerMTok": 16
   },
   "openrouter/moonshotai/kimi-k3.1-pro": {
-    "inputUSDPerMTok": 0.2403,
-    "outputUSDPerMTok": 8.4023
+    "inputUSDPerMTok": 0.253,
+    "outputUSDPerMTok": 8.8
   },
   "openrouter/moonshotai/kimi-k3.1-pro:batch": {
     "inputUSDPerMTok": 0.372,
@@ -16613,19 +16669,15 @@
   },
   "openrouter/nvidia/nemotron-3-ultra-550b-a55b": {
     "inputUSDPerMTok": 0.5,
-    "outputUSDPerMTok": 2.2
+    "outputUSDPerMTok": 2.15
   },
   "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free": {
     "inputUSDPerMTok": 0,
     "outputUSDPerMTok": 0
   },
   "openrouter/nvidia/nemotron-3.5-asr-streaming-multilingual-0.6b": {
-    "inputUSDPerMTok": 3.33,
+    "inputUSDPerMTok": 3.325,
     "outputUSDPerMTok": 0
-  },
-  "openrouter/nvidia/nemotron-3.5-content-safety": {
-    "inputUSDPerMTok": 0.2,
-    "outputUSDPerMTok": 0.2
   },
   "openrouter/nvidia/nemotron-3.5-embed-1b:free": {
     "inputUSDPerMTok": 0,
@@ -16649,14 +16701,14 @@
   },
   "openrouter/nvidia/nemotron-3.5-super-vl": {
     "inputUSDPerMTok": 0.15,
-    "outputUSDPerMTok": 0.47
+    "outputUSDPerMTok": 0.45
   },
   "openrouter/nvidia/nemotron-3.5-super-vl:free": {
     "inputUSDPerMTok": 0,
     "outputUSDPerMTok": 0
   },
   "openrouter/nvidia/nemotron-3.5-transcribe": {
-    "inputUSDPerMTok": 16.6667,
+    "inputUSDPerMTok": 16.6625,
     "outputUSDPerMTok": 0
   },
   "openrouter/nvidia/parakeet-tdt-0.6b-v3": {
@@ -17096,8 +17148,8 @@
     "outputUSDPerMTok": 0.136
   },
   "openrouter/openai/gpt-oss-20b": {
-    "inputUSDPerMTok": 0.03,
-    "outputUSDPerMTok": 0.13
+    "inputUSDPerMTok": 0.075,
+    "outputUSDPerMTok": 0.3
   },
   "openrouter/openai/gpt-oss-20b:batch": {
     "inputUSDPerMTok": 0.024,
@@ -17299,10 +17351,6 @@
     "inputUSDPerMTok": 0.14,
     "outputUSDPerMTok": 0.8
   },
-  "openrouter/qwen/qwen3-235b-a22b-thinking-2507": {
-    "inputUSDPerMTok": 0.45,
-    "outputUSDPerMTok": 3.5
-  },
   "openrouter/qwen/qwen3-30b-a3b": {
     "inputUSDPerMTok": 0.12,
     "outputUSDPerMTok": 0.5
@@ -17388,12 +17436,12 @@
     "outputUSDPerMTok": 1
   },
   "openrouter/qwen/qwen3.5-397b-a17b": {
-    "inputUSDPerMTok": 0.45,
-    "outputUSDPerMTok": 3
+    "inputUSDPerMTok": 0.5,
+    "outputUSDPerMTok": 3.6
   },
   "openrouter/qwen/qwen3.5-9b": {
-    "inputUSDPerMTok": 0.17,
-    "outputUSDPerMTok": 0.25
+    "inputUSDPerMTok": 0.085,
+    "outputUSDPerMTok": 0.125
   },
   "openrouter/qwen/qwen3.5-flash-02-23": {
     "inputUSDPerMTok": 0.065,
@@ -17412,8 +17460,8 @@
     "outputUSDPerMTok": 3.2
   },
   "openrouter/qwen/qwen3.6-35b-a3b": {
-    "inputUSDPerMTok": 0.05,
-    "outputUSDPerMTok": 0.7
+    "inputUSDPerMTok": 0.1,
+    "outputUSDPerMTok": 0.89
   },
   "openrouter/qwen/qwen3.6-flash": {
     "inputUSDPerMTok": 0.1875,
@@ -17444,8 +17492,8 @@
     "outputUSDPerMTok": 6
   },
   "openrouter/qwen/qwen3.8-27b": {
-    "inputUSDPerMTok": 0.035,
-    "outputUSDPerMTok": 1.5
+    "inputUSDPerMTok": 0.06,
+    "outputUSDPerMTok": 1.96
   },
   "openrouter/qwen/qwen3.8-27b:batch": {
     "inputUSDPerMTok": 0.16,
@@ -17527,10 +17575,6 @@
     "inputUSDPerMTok": 0,
     "outputUSDPerMTok": 0
   },
-  "openrouter/recraft/recraft-v4.1-flash-v2:free": {
-    "inputUSDPerMTok": 0,
-    "outputUSDPerMTok": 0
-  },
   "openrouter/recraft/recraft-v4.1-pro": {
     "inputUSDPerMTok": 0,
     "outputUSDPerMTok": 0
@@ -17556,7 +17600,7 @@
     "outputUSDPerMTok": 0
   },
   "openrouter/reflection/beam-1.0-501b-a23b": {
-    "inputUSDPerMTok": 0.25,
+    "inputUSDPerMTok": 0.3,
     "outputUSDPerMTok": 1
   },
   "openrouter/rekaai/reka-edge": {
@@ -17720,8 +17764,8 @@
     "outputUSDPerMTok": 0
   },
   "openrouter/tencent/hy3": {
-    "inputUSDPerMTok": 0.14,
-    "outputUSDPerMTok": 0.58
+    "inputUSDPerMTok": 0.132,
+    "outputUSDPerMTok": 0.528
   },
   "openrouter/tencent/hy4": {
     "inputUSDPerMTok": 0.417,
@@ -17760,12 +17804,12 @@
     "outputUSDPerMTok": 4.05
   },
   "openrouter/thinkingmachines/inkling-2-mini": {
-    "inputUSDPerMTok": 0.075,
-    "outputUSDPerMTok": 0.3
+    "inputUSDPerMTok": 0.06,
+    "outputUSDPerMTok": 0.24
   },
   "openrouter/thinkingmachines/inkling-2-small": {
-    "inputUSDPerMTok": 0.3,
-    "outputUSDPerMTok": 1
+    "inputUSDPerMTok": 0.15,
+    "outputUSDPerMTok": 0.5
   },
   "openrouter/thinkingmachines/inkling-small": {
     "inputUSDPerMTok": 0.45,
@@ -17774,6 +17818,10 @@
   "openrouter/thinkingmachines/inkling-small:batch": {
     "inputUSDPerMTok": 0.36,
     "outputUSDPerMTok": 0.96
+  },
+  "openrouter/tngtech/deepseek-r1t2-chimera": {
+    "inputUSDPerMTok": 1,
+    "outputUSDPerMTok": 2.625
   },
   "openrouter/togethercomputer/tev1-4b-experimental": {
     "inputUSDPerMTok": 0.042,
@@ -17787,18 +17835,6 @@
     "inputUSDPerMTok": 0.042,
     "outputUSDPerMTok": 0
   },
-  "openrouter/unbiased/pareto-26.10": {
-    "inputUSDPerMTok": 0.8,
-    "outputUSDPerMTok": 3.2
-  },
-  "openrouter/unbiased/pareto-26.10-preview": {
-    "inputUSDPerMTok": 0.8,
-    "outputUSDPerMTok": 3.2
-  },
-  "openrouter/unbiased/pareto-26.9": {
-    "inputUSDPerMTok": 2.5,
-    "outputUSDPerMTok": 7.5
-  },
   "openrouter/undi95/remm-slerp-l2-13b": {
     "inputUSDPerMTok": 0.3,
     "outputUSDPerMTok": 0.5
@@ -17811,9 +17847,17 @@
     "inputUSDPerMTok": 0.05,
     "outputUSDPerMTok": 0
   },
+  "openrouter/upstage/solar-mini-4-5": {
+    "inputUSDPerMTok": 0.01,
+    "outputUSDPerMTok": 0.04
+  },
   "openrouter/upstage/solar-mini4": {
     "inputUSDPerMTok": 0.05,
     "outputUSDPerMTok": 0.2
+  },
+  "openrouter/upstage/solar-pro-4-contributor": {
+    "inputUSDPerMTok": 0.09,
+    "outputUSDPerMTok": 0.36
   },
   "openrouter/upstage/solar-pro4": {
     "inputUSDPerMTok": 0.15,
@@ -17883,17 +17927,13 @@
     "inputUSDPerMTok": 15,
     "outputUSDPerMTok": 0
   },
-  "openrouter/xiaomi/mimo-v2.5": {
-    "inputUSDPerMTok": 0.4,
-    "outputUSDPerMTok": 2
-  },
-  "openrouter/xiaomi/mimo-v2.5-pro": {
-    "inputUSDPerMTok": 0.48,
-    "outputUSDPerMTok": 1.8
-  },
   "openrouter/xiaomi/mimo-v2.6-flash": {
     "inputUSDPerMTok": 0.14,
     "outputUSDPerMTok": 0.28
+  },
+  "openrouter/xiaomi/mimo-v2.6-flash-mopd": {
+    "inputUSDPerMTok": 0.5,
+    "outputUSDPerMTok": 1
   },
   "openrouter/xiaomi/mimo-v2.6-pro": {
     "inputUSDPerMTok": 0.435,
@@ -17908,8 +17948,8 @@
     "outputUSDPerMTok": 2.2
   },
   "openrouter/z-ai/glm-4.5-air": {
-    "inputUSDPerMTok": 0.13,
-    "outputUSDPerMTok": 0.85
+    "inputUSDPerMTok": 0.2,
+    "outputUSDPerMTok": 1.1
   },
   "openrouter/z-ai/glm-4.5v": {
     "inputUSDPerMTok": 0.6,
@@ -17924,8 +17964,8 @@
     "outputUSDPerMTok": 0.9
   },
   "openrouter/z-ai/glm-4.7": {
-    "inputUSDPerMTok": 0.6,
-    "outputUSDPerMTok": 2.2
+    "inputUSDPerMTok": 0.4,
+    "outputUSDPerMTok": 1.75
   },
   "openrouter/z-ai/glm-4.7-flash": {
     "inputUSDPerMTok": 0.0605,
@@ -17944,8 +17984,8 @@
     "outputUSDPerMTok": 4.4
   },
   "openrouter/z-ai/glm-5.2": {
-    "inputUSDPerMTok": 0.62,
-    "outputUSDPerMTok": 2.42
+    "inputUSDPerMTok": 0.007,
+    "outputUSDPerMTok": 6.8
   },
   "openrouter/z-ai/glm-5.2:batch": {
     "inputUSDPerMTok": 0.322,
@@ -17956,8 +17996,8 @@
     "outputUSDPerMTok": 1.4
   },
   "openrouter/z-ai/glm-5.3-flash": {
-    "inputUSDPerMTok": 0.0399,
-    "outputUSDPerMTok": 0.0784
+    "inputUSDPerMTok": 0.105,
+    "outputUSDPerMTok": 0.34
   },
   "openrouter/z-ai/glm-5.3-flash:batch": {
     "inputUSDPerMTok": 0.023,
@@ -18004,12 +18044,12 @@
     "outputUSDPerMTok": 0.5
   },
   "openrouter/~deepseek/deepseek-pro-latest": {
-    "inputUSDPerMTok": 0.1188,
+    "inputUSDPerMTok": 0.0999,
     "outputUSDPerMTok": 5
   },
   "openrouter/~deepseek/deepseek-v4-flash-latest": {
-    "inputUSDPerMTok": 0.0434,
-    "outputUSDPerMTok": 0.3
+    "inputUSDPerMTok": 0.0456,
+    "outputUSDPerMTok": 0.27
   },
   "openrouter/~google/gemini-flash-latest": {
     "inputUSDPerMTok": 1.5,
@@ -18028,8 +18068,8 @@
     "outputUSDPerMTok": 0
   },
   "openrouter/~moonshotai/kimi-latest": {
-    "inputUSDPerMTok": 0.1824,
-    "outputUSDPerMTok": 11.0055
+    "inputUSDPerMTok": 0.1453,
+    "outputUSDPerMTok": 12.2894
   },
   "openrouter/~openai/gpt-astra-latest": {
     "inputUSDPerMTok": 8,
@@ -18063,21 +18103,17 @@
     "inputUSDPerMTok": 0.042,
     "outputUSDPerMTok": 0
   },
-  "openrouter/~unbiased/pareto-latest": {
-    "inputUSDPerMTok": 0.8,
-    "outputUSDPerMTok": 3.2
-  },
   "openrouter/~x-ai/grok-latest": {
     "inputUSDPerMTok": 2,
     "outputUSDPerMTok": 6
   },
   "openrouter/~z-ai/glm-flash-latest": {
-    "inputUSDPerMTok": 0.0399,
-    "outputUSDPerMTok": 0.0784
+    "inputUSDPerMTok": 0.0356,
+    "outputUSDPerMTok": 0.0815
   },
   "openrouter/~z-ai/glm-latest": {
-    "inputUSDPerMTok": 0.0699,
-    "outputUSDPerMTok": 1.4
+    "inputUSDPerMTok": 0.0698,
+    "outputUSDPerMTok": 1.32
   },
   "ovhcloud/DeepSeek-R1-Distill-Llama-70B": {
     "inputUSDPerMTok": 0.67,
@@ -18524,6 +18560,194 @@
     "outputUSDPerMTok": 6
   },
   "perplexity/xai/grok-4.7": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 6
+  },
+  "perplexity_orchestrator/anthropic/claude-fable-5": {
+    "inputUSDPerMTok": 10,
+    "outputUSDPerMTok": 50
+  },
+  "perplexity_orchestrator/anthropic/claude-fable-5-1": {
+    "inputUSDPerMTok": 10,
+    "outputUSDPerMTok": 50
+  },
+  "perplexity_orchestrator/anthropic/claude-fable-5-2": {
+    "inputUSDPerMTok": 8,
+    "outputUSDPerMTok": 40
+  },
+  "perplexity_orchestrator/anthropic/claude-haiku-4-5": {
+    "inputUSDPerMTok": 1,
+    "outputUSDPerMTok": 5
+  },
+  "perplexity_orchestrator/anthropic/claude-haiku-5-5": {
+    "inputUSDPerMTok": 0.1,
+    "outputUSDPerMTok": 0.5
+  },
+  "perplexity_orchestrator/anthropic/claude-opus-4-5": {
+    "inputUSDPerMTok": 5,
+    "outputUSDPerMTok": 25
+  },
+  "perplexity_orchestrator/anthropic/claude-opus-4-6": {
+    "inputUSDPerMTok": 5,
+    "outputUSDPerMTok": 25
+  },
+  "perplexity_orchestrator/anthropic/claude-opus-4-7": {
+    "inputUSDPerMTok": 5,
+    "outputUSDPerMTok": 25
+  },
+  "perplexity_orchestrator/anthropic/claude-opus-4-8": {
+    "inputUSDPerMTok": 5,
+    "outputUSDPerMTok": 25
+  },
+  "perplexity_orchestrator/anthropic/claude-opus-5": {
+    "inputUSDPerMTok": 5,
+    "outputUSDPerMTok": 25
+  },
+  "perplexity_orchestrator/anthropic/claude-opus-5-5": {
+    "inputUSDPerMTok": 4,
+    "outputUSDPerMTok": 20
+  },
+  "perplexity_orchestrator/anthropic/claude-sonnet-4-5": {
+    "inputUSDPerMTok": 3,
+    "outputUSDPerMTok": 15
+  },
+  "perplexity_orchestrator/anthropic/claude-sonnet-4-6": {
+    "inputUSDPerMTok": 3,
+    "outputUSDPerMTok": 15
+  },
+  "perplexity_orchestrator/anthropic/claude-sonnet-5": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 10
+  },
+  "perplexity_orchestrator/anthropic/claude-sonnet-5-5": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 10
+  },
+  "perplexity_orchestrator/google/gemini-3.5-flash": {
+    "inputUSDPerMTok": 1.5,
+    "outputUSDPerMTok": 9
+  },
+  "perplexity_orchestrator/google/gemini-3.5-flash-lite": {
+    "inputUSDPerMTok": 0.3,
+    "outputUSDPerMTok": 2.5
+  },
+  "perplexity_orchestrator/google/gemini-3.6-flash": {
+    "inputUSDPerMTok": 1.5,
+    "outputUSDPerMTok": 7.5
+  },
+  "perplexity_orchestrator/google/gemini-3.7-flash": {
+    "inputUSDPerMTok": 0.75,
+    "outputUSDPerMTok": 3.75
+  },
+  "perplexity_orchestrator/google/gemini-3.8-flash": {
+    "inputUSDPerMTok": 0.75,
+    "outputUSDPerMTok": 3.75
+  },
+  "perplexity_orchestrator/openai/gpt-5": {
+    "inputUSDPerMTok": 1.25,
+    "outputUSDPerMTok": 10
+  },
+  "perplexity_orchestrator/openai/gpt-5-mini": {
+    "inputUSDPerMTok": 0.25,
+    "outputUSDPerMTok": 2
+  },
+  "perplexity_orchestrator/openai/gpt-5-nano": {
+    "inputUSDPerMTok": 0.05,
+    "outputUSDPerMTok": 0.4
+  },
+  "perplexity_orchestrator/openai/gpt-5.1": {
+    "inputUSDPerMTok": 1.25,
+    "outputUSDPerMTok": 10
+  },
+  "perplexity_orchestrator/openai/gpt-5.2": {
+    "inputUSDPerMTok": 1.75,
+    "outputUSDPerMTok": 14
+  },
+  "perplexity_orchestrator/openai/gpt-5.3-codex": {
+    "inputUSDPerMTok": 3.5,
+    "outputUSDPerMTok": 28
+  },
+  "perplexity_orchestrator/openai/gpt-5.4": {
+    "inputUSDPerMTok": 2.5,
+    "outputUSDPerMTok": 15
+  },
+  "perplexity_orchestrator/openai/gpt-5.4-mini": {
+    "inputUSDPerMTok": 0.75,
+    "outputUSDPerMTok": 4.5
+  },
+  "perplexity_orchestrator/openai/gpt-5.4-nano": {
+    "inputUSDPerMTok": 0.2,
+    "outputUSDPerMTok": 1.25
+  },
+  "perplexity_orchestrator/openai/gpt-5.5": {
+    "inputUSDPerMTok": 5,
+    "outputUSDPerMTok": 30
+  },
+  "perplexity_orchestrator/openai/gpt-5.6-luna": {
+    "inputUSDPerMTok": 0.2,
+    "outputUSDPerMTok": 1.2
+  },
+  "perplexity_orchestrator/openai/gpt-5.6-sol": {
+    "inputUSDPerMTok": 4,
+    "outputUSDPerMTok": 20
+  },
+  "perplexity_orchestrator/openai/gpt-5.6-terra": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 12
+  },
+  "perplexity_orchestrator/openai/gpt-6-astra": {
+    "inputUSDPerMTok": 10,
+    "outputUSDPerMTok": 50
+  },
+  "perplexity_orchestrator/openai/gpt-6-luna": {
+    "inputUSDPerMTok": 0.1,
+    "outputUSDPerMTok": 0.5
+  },
+  "perplexity_orchestrator/openai/gpt-6-sol": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 10
+  },
+  "perplexity_orchestrator/openai/gpt-6.1-sol": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 10
+  },
+  "perplexity_orchestrator/openai/gpt-6.1-terra": {
+    "inputUSDPerMTok": 1,
+    "outputUSDPerMTok": 5
+  },
+  "perplexity_orchestrator/openai/gpt-6.2-astra": {
+    "inputUSDPerMTok": 8,
+    "outputUSDPerMTok": 40
+  },
+  "perplexity_orchestrator/openai/gpt-6.2-sol": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 10
+  },
+  "perplexity_orchestrator/perplexity/deepseek-v4-pro-0813": {
+    "inputUSDPerMTok": 1.32,
+    "outputUSDPerMTok": 3.96
+  },
+  "perplexity_orchestrator/perplexity/glm-5.3": {
+    "inputUSDPerMTok": 1.4,
+    "outputUSDPerMTok": 4.4
+  },
+  "perplexity_orchestrator/perplexity/glm-5.3-flash": {
+    "inputUSDPerMTok": 0.15,
+    "outputUSDPerMTok": 0.5
+  },
+  "perplexity_orchestrator/perplexity/kimi-k3": {
+    "inputUSDPerMTok": 3,
+    "outputUSDPerMTok": 15
+  },
+  "perplexity_orchestrator/xai/grok-4.5": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 6
+  },
+  "perplexity_orchestrator/xai/grok-4.6": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 6
+  },
+  "perplexity_orchestrator/xai/grok-4.7": {
     "inputUSDPerMTok": 2,
     "outputUSDPerMTok": 6
   },
@@ -20012,8 +20236,8 @@
     "outputUSDPerMTok": 0.47
   },
   "together_ai/Qwen/Qwen4-Max": {
-    "inputUSDPerMTok": 1.05,
-    "outputUSDPerMTok": 3.15
+    "inputUSDPerMTok": 1.5,
+    "outputUSDPerMTok": 4.5
   },
   "together_ai/Salesforce/Llama-Rank-V1": {
     "inputUSDPerMTok": 0.1,
@@ -20054,6 +20278,10 @@
   "together_ai/deepseek-ai/DeepSeek-V4.1-Flash-1017": {
     "inputUSDPerMTok": 0.3,
     "outputUSDPerMTok": 1.2
+  },
+  "together_ai/deepseek-ai/DeepSeek-V4.1-Flash-1017-fast": {
+    "inputUSDPerMTok": 0.6,
+    "outputUSDPerMTok": 2.4
   },
   "together_ai/elorian-labs/glimpse-1.0": {
     "inputUSDPerMTok": 0.6,
@@ -20302,6 +20530,10 @@
   "us-gov.openai.gpt-5.4": {
     "inputUSDPerMTok": 3.3,
     "outputUSDPerMTok": 19.8
+  },
+  "us-gov.openai.gpt-5.6-cyber": {
+    "inputUSDPerMTok": 16.875,
+    "outputUSDPerMTok": 101.25
   },
   "us-gov.openai.gpt-5.6-luna": {
     "inputUSDPerMTok": 0.264,
@@ -21375,6 +21607,10 @@
     "inputUSDPerMTok": 3,
     "outputUSDPerMTok": 15
   },
+  "vertex_ai/gemini-4-neon-cyber-permissive": {
+    "inputUSDPerMTok": 3,
+    "outputUSDPerMTok": 15
+  },
   "vertex_ai/gemini-embedding-2": {
     "inputUSDPerMTok": 0.2,
     "outputUSDPerMTok": 0
@@ -22267,7 +22503,15 @@
     "inputUSDPerMTok": 2,
     "outputUSDPerMTok": 6
   },
+  "xai/grok-4.6-latest": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 6
+  },
   "xai/grok-4.7": {
+    "inputUSDPerMTok": 2,
+    "outputUSDPerMTok": 6
+  },
+  "xai/grok-4.7-latest": {
     "inputUSDPerMTok": 2,
     "outputUSDPerMTok": 6
   },
