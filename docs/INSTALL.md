@@ -98,7 +98,8 @@ binary_directory=$(swift build --build-system native -c release --show-bin-path)
 sudo install -m755 "$binary_directory/clawd" /usr/local/bin/clawd
 ```
 
-Swift 6.4.0 needs the native build backend for static Foundation linking on Linux; see
+The release workflow uses the native backend because Swift 6.4.0 failed to link static Foundation
+with the default backend on Linux. See
 [swift-build issue #1764](https://github.com/swiftlang/swift-build/issues/1764).
 
 From a source checkout the config template is `.env.example` in the repository root, and

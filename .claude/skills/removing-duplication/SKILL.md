@@ -67,7 +67,7 @@ If the merged code would return a different result for any input on macOS or Lin
 change is a behavior change, not a refactor. Proving it on one platform is not enough.
 Either keep the copies separate and list the group under "Kept separate", or ship the change
 in its own commit with a test that fails before it. Foundation path and URL APIs differ
-between Darwin and swift-corelibs; prove those on Linux (`docker run swift:6.4.0-noble`) or
+between Darwin and swift-corelibs; prove those on Linux (`docker run swift:6.4.2-noble`) or
 keep them separate.
 
 Merge into the owner of the concept: the module that already holds it, `ClawCore` (with `package`
