@@ -36,9 +36,22 @@ enum ToolApprovalPrompt {
   /// judge risk at a glance.
   static func text(for input: Input) -> String {
     let blocks =
-      input.recorded.reason == .coderSubmit
-      ? coderBlocks(for: input)
-      : toolBlocks(for: input)
+      switch input.recorded.reason {
+      case .askTier:
+        toolBlocks(for: input)
+      case .exfilTrifecta:
+        toolBlocks(
+          for: input,
+          context: "This session holds private data and has read external content."
+        )
+      case .codeExec:
+        toolBlocks(
+          for: input,
+          context: "Review the script and staged inputs before running it in a disposable sandbox."
+        )
+      case .coderSubmit:
+        coderBlocks(for: input)
+      }
     return TelegramCardMarkdown.paragraphs(blocks)
   }
 
@@ -66,29 +79,37 @@ enum ToolApprovalPrompt {
 // MARK: - Prompt Composition
 
 private extension ToolApprovalPrompt {
-  static func toolBlocks(for input: Input) -> [String] {
+  static func toolBlocks(for input: Input, context: String? = nil) -> [String] {
     let recorded = input.recorded
-    var blocks = [headline(tool: recorded.tool, reason: recorded.reason)]
 
-    if input.taintBanner {
-      blocks.append(taintBannerText)
+    var blocks = [TelegramCardMarkdown.codeField(label: "Approve:", value: recorded.tool)]
+    if let context {
+      blocks.append(context)
     }
     // Fully resolved, never truncated: absolute path after symlink/`..` resolution, or
     // the full URL including query.
-    blocks.append("Target: \(recorded.canonicalTarget)")
-    blocks.append("Effect: \(recorded.presentation.blastRadius)")
+    let targetLabel = recorded.tool == BuiltinToolNames.fileWrite ? "Path:" : "Target:"
+    blocks.append(
+      TelegramCardMarkdown.codeField(label: targetLabel, value: recorded.canonicalTarget)
+    )
+    blocks.append(
+      TelegramCardMarkdown.codeField(label: "Effect:", value: recorded.presentation.blastRadius)
+    )
 
+    if input.taintBanner {
+      blocks.append("**TAINT:** \(taintDetail)")
+    }
     if input.privilegedFileBanner {
-      blocks.append(privilegedFileBannerText)
+      blocks.append("⚠️ **PRIVILEGED FILE:** \(privilegedFileDetail)")
     }
 
     if let preview = recorded.presentation.contentPreview {
-      blocks.append("Preview:")
+      blocks.append("**Preview:**")
       blocks.append(TelegramCardMarkdown.indentedPreview(preview))
     }
 
     for warning in recorded.presentation.warnings {
-      blocks.append("⚠ \(warning)")
+      blocks.append("⚠️ \(warning)")
     }
 
     blocks.append(instructionText)
@@ -104,10 +125,10 @@ private extension ToolApprovalPrompt {
     ]
 
     if input.taintBanner {
-      blocks.append(taintBannerText)
+      blocks.append("⚠ TAINT: \(taintDetail)")
     }
     if input.privilegedFileBanner {
-      blocks.append(privilegedFileBannerText)
+      blocks.append("⚠ PRIVILEGED FILE: \(privilegedFileDetail)")
     }
 
     blocks.append(recorded.presentation.blastRadius)
@@ -127,35 +148,11 @@ private extension ToolApprovalPrompt {
     return blocks
   }
 
-  static let taintBannerText =
-    "⚠ TAINT: this turn read external/untrusted content — inspect the target before approving."
+  static let taintDetail =
+    "this turn read external/untrusted content — inspect the target before approving."
 
-  static let privilegedFileBannerText =
-    "⚠ PRIVILEGED FILE: this path feeds my system prompt / private-data tier."
+  static let privilegedFileDetail = "this path feeds my system prompt / private-data tier."
 
   /// The closing line of every approval card.
   static let instructionText = "Tap Approve to allow this one action, or Deny to cancel."
-
-  static func headline(tool: String, reason: ApprovalReason) -> String {
-    switch reason {
-    case .askTier:
-      "⚠ I want to run \(tool). This changes state and needs your explicit approval."
-    case .exfilTrifecta:
-      """
-      ⚠ I want to run \(tool) while this session holds private data \
-      after reading external content.
-      """
-    case .coderSubmit:
-      """
-      ⚠ I want to delegate \(tool) to your native Codex installation \
-      and its configured integrations. \
-      Review the workspace and publication scope before approving.
-      """
-    case .codeExec:
-      """
-      ⚠ I want to run \(tool) in a disposable sandbox. \
-      Review the complete script and staged inputs before approving.
-      """
-    }
-  }
 }

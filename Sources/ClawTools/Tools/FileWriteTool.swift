@@ -120,17 +120,25 @@ public struct FileWriteTool: Tool {
   ) -> ToolApprovalPresentation {
     let content = arguments.objectValue?["content"]?.stringValue ?? ""
     let exists = FileManager.default.fileExists(atPath: canonicalTarget)
-    let journalWarning =
-      WorkspacePathContainment.canonicalPath(workspaceRoot.path).map { root in
-        WorkspaceFile.isJournal(canonicalPath: canonicalTarget, canonicalRoot: root)
-      } ?? false
+    let effect = exists ? "Replace existing contents" : "Create a new file"
+    let blastRadius = "\(effect) · \(ByteCount.text(content.utf8.count))"
+
+    var warnings: [String] = []
+    if let root = WorkspacePathContainment.canonicalPath(workspaceRoot.path),
+       WorkspaceFile.isJournal(canonicalPath: canonicalTarget, canonicalRoot: root)
+    {
+      warnings.append(WorkspaceFile.journalWriteWarning)
+    }
+
+    let contentPreview = ToolOutputCap.cap(
+      redactor.redact(content),
+      maxGraphemes: ToolOutputCap.approvalPreviewGraphemes
+    )
+
     return ToolApprovalPresentation(
-      blastRadius: "\(exists ? "overwrite" : "create"), \(ByteCount.text(content.utf8.count))",
-      contentPreview: ToolOutputCap.cap(
-        redactor.redact(content),
-        maxGraphemes: ToolOutputCap.approvalPreviewGraphemes
-      ),
-      warnings: journalWarning ? [WorkspaceFile.journalWriteWarning] : []
+      blastRadius: blastRadius,
+      contentPreview: contentPreview,
+      warnings: warnings
     )
   }
 
