@@ -17,6 +17,7 @@ Consolidated from maintainer feedback on 2026-10-05. Current task instructions t
 
 ## Git and publication
 
+- Use descriptive branch names without the `codex/` prefix in this repository.
 - The maintainer chooses the branch. A request to commit on `main` means `main`; do not create
   an unsolicited branch. Describe a branch or PR by the feature, without internal phase numbers.
 - Standalone research and reference docs should land on `main`, separate from feature work.
