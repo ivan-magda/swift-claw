@@ -59,9 +59,6 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
-        env:
-          # Optional repository variable; without it the page ships with no analytics.
-          PUBLIC_UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
         run: pnpm build
 
       - name: Decide whether to deploy

@@ -78,9 +78,8 @@ Edit) and `CLOUDFLARE_ACCOUNT_ID`.
 
 Cloudflare Web Analytics counts visits. Its automatic setup on the `ivanmagda.dev` zone injects
 the beacon at the edge, so the Content Security Policy allows `static.cloudflareinsights.com`; the
-beacon reports to `/cdn-cgi/rum` on the same origin. Umami is optional: set the repository variable
-`UMAMI_WEBSITE_ID` to an Umami Cloud website ID, and the build adds the tracker and opens the policy
-to Umami's two hosts.
+beacon reports to `/cdn-cgi/rum` on the same origin. Production builds include the blog’s Umami tracker,
+restricted to `swift-claw.ivanmagda.dev`.
 
 ## Security headers
 

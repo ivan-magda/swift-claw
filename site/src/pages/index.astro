@@ -10,11 +10,8 @@ import NightShift from "../components/NightShift.astro";
 import Roof from "../components/Roof.astro";
 import { site } from "../content/site";
 
-// Optional analytics. Umami Cloud loads its tracker from cloud.umami.is and sends events to
-// gateway.umami.is (checked in script.js on 2026-12-02); the page opens its CSP to both only when
-// it includes the tracker.
-const umamiWebsiteId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID as string | undefined;
-if (umamiWebsiteId) {
+// Allow the Umami tracker and event endpoint in production builds.
+if (import.meta.env.PROD) {
   Astro.csp?.insertScriptResource("https://cloud.umami.is");
   Astro.csp?.insertDirective("connect-src https://gateway.umami.is");
 }
@@ -90,12 +87,12 @@ const structuredData = {
 
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
     {
-      umamiWebsiteId && (
+      import.meta.env.PROD && (
         <script
           is:inline
           defer
           src="https://cloud.umami.is/script.js"
-          data-website-id={umamiWebsiteId}
+          data-website-id="4484613c-6a8a-45a4-80cb-abd13f1f1f46"
           data-domains="swift-claw.ivanmagda.dev"
         />
       )
