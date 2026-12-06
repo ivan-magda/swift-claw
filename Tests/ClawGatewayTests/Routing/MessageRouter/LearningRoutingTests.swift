@@ -37,7 +37,7 @@ struct LearningRoutingTests {
     #expect(validReset == .processed)
     #expect(invalidReset == .processed)
     let texts = await harness.transport.sent.map(\.text)
-    #expect(texts[0].contains("Schedule \(job.id) · retained state"))
+    #expect(texts[0].contains("Schedule \(job.id) · retained state\nstatus:"))
     let prompt = texts[1]
     #expect(prompt.contains("Reset its learning?"))
     #expect(prompt.contains("new learning epoch with an empty stable lesson set"))

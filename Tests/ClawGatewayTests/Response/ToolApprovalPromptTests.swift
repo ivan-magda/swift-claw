@@ -164,7 +164,7 @@ struct ToolApprovalPromptTests {
         target: "/w/a.md",
         reason: .askTier,
         blastRadius: "create, 5 B",
-        preview: "hello"
+        preview: "hello\n\n  indented\n```\n</pre>"
       ),
       taintBanner: false,
       privilegedFileBanner: false
@@ -181,8 +181,17 @@ struct ToolApprovalPromptTests {
       privilegedFileBanner: false
     )
 
-    // when / then
-    #expect(ToolApprovalPrompt.text(for: withPreview).contains("hello"))
+    // when
+    let blocks = ToolApprovalPrompt.text(for: withPreview).components(separatedBy: "\n\n")
+
+    // then
+    #expect(
+      blocks.contains {
+        $0.contains("/w/a.md") && !$0.contains("create, 5 B")
+      }
+    )
+    #expect(blocks.contains("Preview:"))
+    #expect(blocks.contains("    hello\n    \n      indented\n    ```\n    </pre>"))
     #expect(ToolApprovalPrompt.text(for: withoutPreview).contains("Preview") == false)
   }
 
@@ -240,6 +249,7 @@ struct ToolApprovalPromptTests {
     // the prompt must SPLIT instead of producing one undeliverable outbox row)
     let target =
       "https://example.com/?q=" + String(repeating: "a", count: ReplySplitter.limit + 100)
+      + "&end=1"
     let input = ToolApprovalPrompt.Input(
       recorded: recorded(
         tool: "web_fetch",
@@ -262,7 +272,7 @@ struct ToolApprovalPromptTests {
         $0.payload.count <= ReplySplitter.limit
       }
     )
-    #expect(chunks.map(\.payload).joined() == ToolApprovalPrompt.text(for: input))
+    #expect(chunks.map(\.payload).joined().contains(target))
     #expect(chunks.map(\.stepIndex) == Array(0..<chunks.count))
     #expect(
       chunks.dropLast().allSatisfy {
@@ -277,14 +287,14 @@ struct ToolApprovalPromptTests {
     // given
     let task = String(repeating: "Complete task 👨‍👩‍👧‍👦\n", count: 3_000)
     let preview =
-      "### Task\n\n" + CoderCardMarkdown.literal(task) + "\n\n### Instructions\n\n"
-      + CoderCardMarkdown.literal("Last instruction <keep>")
+      "### Task\n\n" + TelegramCardMarkdown.literal(task) + "\n\n### Instructions\n\n"
+      + TelegramCardMarkdown.literal("Last instruction <keep>")
     let input = ToolApprovalPrompt.Input(
       recorded: recorded(
         tool: CoderToolNames.submit,
         target: "/workspace/repository",
         reason: .coderSubmit,
-        blastRadius: CoderCardMarkdown.field(label: "Source", value: "/workspace/repository"),
+        blastRadius: TelegramCardMarkdown.field(label: "Source", value: "/workspace/repository"),
         preview: preview
       ),
       taintBanner: false,

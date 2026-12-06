@@ -400,7 +400,7 @@ extension ExecuteCodeToolTests {
     let twoHash = SHA256Digest.hex(Data("two".utf8)).prefix(16)
 
     // then
-    #expect(preview.contains("```python"))
+    #expect(preview.contains("Script (python):"))
     #expect(preview.contains("print('start')"))
     #expect(preview.contains("print('end')"))
     #expect(preview.contains(secret) == false)

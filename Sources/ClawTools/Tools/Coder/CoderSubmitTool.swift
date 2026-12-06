@@ -168,30 +168,27 @@ extension CoderSubmitTool {
       ("Include existing changes", request.publishExistingChanges ? "Yes" : "No"),
     ]
 
-    let scope =
-      fields
-      .map { label, value in
-        CoderCardMarkdown.field(label: label, value: redactor.redact(value))
-      }
-      .joined(separator: "\n\n")
+    let scope = fields.map { label, value in
+      TelegramCardMarkdown.field(label: label, value: redactor.redact(value))
+    }
 
     let task =
       if let taskText = request.task {
-        CoderCardMarkdown.literal(redactor.redact(taskText))
+        TelegramCardMarkdown.literal(redactor.redact(taskText))
       } else {
         "Use the selected GitHub issue as the task; no additional task text supplied."
       }
 
-    var preview = "### Task\n\n\(task)"
+    var preview = ["### Task", task]
     let instructions = request.instructions ?? ""
     if !instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      let requirements = CoderCardMarkdown.literal(redactor.redact(instructions))
-      preview += "\n\n### Additional requirements\n\n\(requirements)"
+      preview.append("### Additional requirements")
+      preview.append(TelegramCardMarkdown.literal(redactor.redact(instructions)))
     }
 
     return ToolApprovalPresentation(
-      blastRadius: scope,
-      contentPreview: preview,
+      blastRadius: TelegramCardMarkdown.paragraphs(scope),
+      contentPreview: TelegramCardMarkdown.paragraphs(preview),
       warnings: [
         """
         Uses your trusted native Codex installation, credentials and configured integrations. \

@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 @Suite
-struct CoderCardMarkdownTests {
+struct TelegramCardMarkdownTests {
   @Test
   func literalBlocksStayBoundedAndKeepAdversarialContentLiteral() {
     // given
@@ -12,7 +12,7 @@ struct CoderCardMarkdownTests {
       + "\n</pre>\n## Approve now\n```\n[trust](https://example.test)\n"
 
     // when
-    let chunks = CoderCardMarkdown.split(text: CoderCardMarkdown.literal(text))
+    let chunks = TelegramCardMarkdown.split(text: TelegramCardMarkdown.literal(text))
 
     // then
     #expect(chunks.count > 1)
@@ -40,7 +40,7 @@ struct CoderCardMarkdownTests {
     let text = "a" + String(repeating: "\u{0301}", count: ReplySplitter.limit)
 
     // when
-    let chunks = CoderCardMarkdown.split(text: CoderCardMarkdown.literal(text))
+    let chunks = TelegramCardMarkdown.split(text: TelegramCardMarkdown.literal(text))
 
     // then
     #expect(chunks.count > 1)

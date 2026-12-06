@@ -37,7 +37,7 @@ extension LearningHandlers {
       expiresAt: now().addingTimeInterval(EvidenceWindow.maximumAge)
     )
     let chunks = promotionReplyChunks(
-      view: view,
+      view: readable,
       updateID: rawUpdate.updateID,
       chatID: message.chatID,
       nonce: nonce
@@ -70,7 +70,7 @@ extension LearningHandlers {
 
 private extension LearningHandlers {
   func promotionReplyChunks(
-    view: [JobLearningView],
+    view: ReadableJobLearningView,
     updateID: Int64,
     chatID: Int64,
     nonce: String
@@ -85,7 +85,7 @@ private extension LearningHandlers {
       ],
     ])
 
-    let safe = redactor.redact(LearningSurface.render(view, style: .detail))
+    let safe = redactor.redact(LearningSurface.renderPromotionDetail(view))
     let parts = ReplySplitter.split(
       text: safe,
       limit: TelegramMessageLimits.maxPlainMessageCharacters
