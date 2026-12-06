@@ -52,10 +52,16 @@ let package = Package(
         .product(name: "AsyncHTTPClient", package: "async-http-client"),
       ]
     ),
+    .target(name: "CClawPriceData"),
     .target(
       name: "ClawLLM",
-      dependencies: ["ClawCore", "ClawAuth", .product(name: "Logging", package: "swift-log")],
-      resources: [.embedInCode("Pricing/Prices.json")]
+      dependencies: [
+        "CClawPriceData",
+        "ClawCore",
+        "ClawAuth",
+        .product(name: "Logging", package: "swift-log"),
+      ],
+      exclude: ["Pricing/Prices.json"]
     ),
     .target(
       name: "ClawAgent",
@@ -293,7 +299,8 @@ let package = Package(
         .product(name: "GRDB", package: "GRDB.swift"),
       ]
     ),
-  ]
+  ],
+  cLanguageStandard: .c2x
 )
 
 // Require a direct import for every member a file uses, so a transitive import cannot hide a
