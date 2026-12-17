@@ -1,12 +1,38 @@
 version: 2
 updates:
+  # Every update waits out a cooldown so a release can settle before it reaches a pull request.
+  # Security updates skip the cooldown.
   - package-ecosystem: "swift"
-    # A BuildTools SwiftFormat bump must also update its pin in BuildTools/lint-versions.env.
-    directories: ["/", "/BuildTools"]
+    directory: "/"
     schedule:
       interval: "weekly"
     cooldown:
-      default-days: 7
+      default-days: 21
+      semver-major-days: 30
+      semver-minor-days: 21
+      semver-patch-days: 14
+    groups:
+      # Major releases arrive one per pull request.
+      swift-dependencies:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      swift-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: "swift"
+    # The lint and dead-code tools get pull requests of their own, so a tool bump that needs a
+    # manual follow-up never holds back the package's dependencies. A bump here must also update
+    # its pin in BuildTools/lint-versions.env.
+    directory: "/BuildTools"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 21
+      semver-major-days: 30
+      semver-minor-days: 21
+      semver-patch-days: 14
+      # Our own tool: its releases need no time to settle.
+      exclude: ["github.com/ivan-magda/swift-dead-code"]
     ignore:
       # These SwiftFormat releases indent `else` to the condition column after a multiline guard/if
       # condition: https://github.com/nicklockwood/SwiftFormat/issues/2940. Newer releases still
@@ -14,16 +40,20 @@ updates:
       - dependency-name: "github.com/nicklockwood/swiftformat"
         versions: ["0.64.1", "0.64.2", "0.64.3", "0.64.4", "0.64.5", "0.64.6", "0.64.7"]
     groups:
-      swift-dependencies:
+      build-tools-security:
+        applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     cooldown:
-      default-days: 7
+      default-days: 21
     groups:
       github-actions:
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: "npm"
     # The landing page; Dependabot reads its pnpm lockfile. site.yml builds these pull requests
@@ -31,9 +61,19 @@ updates:
     directory: "/site"
     schedule:
       interval: "weekly"
+    versioning-strategy: "increase"
     cooldown:
-      default-days: 7
+      default-days: 21
+      semver-major-days: 30
+      semver-minor-days: 21
+      semver-patch-days: 14
     groups:
-      # Major releases, such as a new Astro, arrive one per pull request.
+      # Astro and its integrations move together, a new major included.
+      astro:
+        patterns: ["astro", "@astrojs/*"]
+      # Other major releases arrive one per pull request.
       site-dependencies:
         update-types: ["minor", "patch"]
+      site-security:
+        applies-to: security-updates
+        patterns: ["*"]
