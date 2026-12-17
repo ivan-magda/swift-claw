@@ -3,6 +3,8 @@ updates:
   # Every update waits out a cooldown so a release can settle before it reaches a pull request.
   # Security updates skip the cooldown.
   - package-ecosystem: "swift"
+    assignees:
+      - "ivan-magda"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -20,6 +22,8 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: "swift"
+    assignees:
+      - "ivan-magda"
     # The lint and dead-code tools get pull requests of their own, so a tool bump that needs a
     # manual follow-up never holds back the package's dependencies. A bump here must also update
     # its pin in BuildTools/lint-versions.env.
@@ -44,6 +48,8 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: "github-actions"
+    assignees:
+      - "ivan-magda"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -56,6 +62,8 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: "npm"
+    assignees:
+      - "ivan-magda"
     # The landing page; Dependabot reads its pnpm lockfile. site.yml builds these pull requests
     # but does not deploy them: Dependabot runs get no deploy secrets.
     directory: "/site"
