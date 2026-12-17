@@ -1,5 +1,5 @@
 {
-  "originHash" : "69b9539cf7f02bd14b95ad5547e01915572e7cf2718f02789a10f9871d1679f8",
+  "originHash" : "127ee3db39a19afc2fdba5883b7043f45624cc751d723746c1c01bd40ca7abd6",
   "pins" : [
     {
       "identity" : "aexml",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ivan-magda/swift-dead-code.git",
       "state" : {
-        "revision" : "7e088e2ec6a6b6b6022f208f04d8daf7d3a39a77",
-        "version" : "0.1.3"
+        "revision" : "5fb41b8f3b3fde0c0a1ccad2cce2db5188cfdbf9",
+        "version" : "0.1.4"
       }
     },
     {
