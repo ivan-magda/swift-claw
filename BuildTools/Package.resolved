@@ -1,5 +1,5 @@
 {
-  "originHash" : "127ee3db39a19afc2fdba5883b7043f45624cc751d723746c1c01bd40ca7abd6",
+  "originHash" : "dffac62f9e1cf7ba793e342e449570368daed06766af4d07dd35a2aa1bf7cbc7",
   "pins" : [
     {
       "identity" : "aexml",
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/nicklockwood/SwiftFormat.git",
       "state" : {
-        "revision" : "ce60affbe4143ad93ed16b8018117ed4f1db8ce3",
-        "version" : "0.64.0"
+        "revision" : "907437ed88aae927eb2c29b9aeeeb203b5ae40ef",
+        "version" : "0.64.8"
       }
     },
     {

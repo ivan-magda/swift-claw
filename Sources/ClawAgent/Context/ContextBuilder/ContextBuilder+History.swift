@@ -108,8 +108,7 @@ private extension ContextBuilder {
         counts[call.id, default: 0] += 1
       }
       let namesByCallID = Dictionary(
-        uniqueKeysWithValues:
-          anchorCalls
+        uniqueKeysWithValues: anchorCalls
           .filter { call in
             callsPerID[call.id] == 1
           }

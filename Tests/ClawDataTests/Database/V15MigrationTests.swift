@@ -230,11 +230,9 @@ private func insertTrialMapped(
 
 private func indexSQL(_ queue: DatabaseQueue) throws -> [String: String] {
   try queue.read { db in
-    let rows = try Row.fetchAll(
-      db,
-      sql:
-        "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'learning_trials'"
-    )
+    let sql =
+      "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'learning_trials'"
+    let rows = try Row.fetchAll(db, sql: sql)
     return Dictionary(
       uniqueKeysWithValues: rows.compactMap { row in
         guard let name: String = row["name"], let sql: String = row["sql"] else {

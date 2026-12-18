@@ -589,11 +589,9 @@ private struct FireBindingEnvironment {
           arguments: [jobID]
         )
       case .decisionDeadline:
-        try db.execute(
-          sql:
-            "UPDATE learning_trials SET decision_deadline = decision_deadline + 1 WHERE job_id = ?",
-          arguments: [jobID]
-        )
+        let sql =
+          "UPDATE learning_trials SET decision_deadline = decision_deadline + 1 WHERE job_id = ?"
+        try db.execute(sql: sql, arguments: [jobID])
       case .maximumAssignments:
         try db.execute(
           sql: "UPDATE learning_trials SET max_assignments = 4 WHERE job_id = ?",

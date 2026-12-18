@@ -26,8 +26,7 @@ extension ScheduledLearningStoreGRDB {
   static func admissionJob(_ db: Database, jobID: Int64) throws -> AdmissionJob? {
     let row = try Row.fetchOne(
       db,
-      sql:
-        "SELECT status, recurrence, session_id, owner_chat_id FROM scheduled_jobs WHERE id = ?",
+      sql: "SELECT status, recurrence, session_id, owner_chat_id FROM scheduled_jobs WHERE id = ?",
       arguments: [jobID]
     )
     guard let row, let status = ScheduledJobStatus(rawValue: row["status"])

@@ -4,6 +4,9 @@ import Testing
 
 @testable import ClawWorkspace
 
+private let unknownToolsKeyYAML =
+  "servers:\n  - name: docs\n    url: https://example.com/mcp\n    tools:\n      only: []\n"
+
 @Suite
 struct MCPConfigLoaderTests {
   @Test
@@ -137,8 +140,7 @@ struct MCPConfigLoaderTests {
     ),
     (
       "unknown tools key",
-      yaml:
-        "servers:\n  - name: docs\n    url: https://example.com/mcp\n    tools:\n      only: []\n",
+      yaml: unknownToolsKeyYAML,
       expected: MCPConfigError.unknownKey("servers[0].tools.only")
     ),
     (

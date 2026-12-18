@@ -59,8 +59,7 @@ extension ScheduledLearningStoreGRDB {
 
     return RunTranscript(
       finalOutput: finalOutput,
-      facts:
-        proposed
+      facts: proposed
         .prefix(EvidenceLimits.maxToolFacts)
         .enumerated()
         .map { ordinal, call in

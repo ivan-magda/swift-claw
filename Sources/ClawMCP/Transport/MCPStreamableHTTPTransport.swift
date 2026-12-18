@@ -405,7 +405,8 @@ private extension MCPStreamableHTTPTransport {
       return
     }
     let envelope = try? JSONDecoder().decode(InitializeEnvelope.self, from: message)
-    guard let envelope, let version = envelope.result?.protocolVersion,
+    guard let envelope,
+          let version = envelope.result?.protocolVersion,
           Version.supported.contains(version)
     else {
       return

@@ -88,8 +88,10 @@ extension JournalStoreGRDB {
       }
       let batch = try Self.decodeBatch(batchRow)
       if let usage {
-        guard usage.providerCallID == batch.providerCallID, usage.runID == nil,
-              usage.sessionID == batch.sessionID, usage.learningScope == nil
+        guard usage.providerCallID == batch.providerCallID,
+              usage.runID == nil,
+              usage.sessionID == batch.sessionID,
+              usage.learningScope == nil
         else {
           throw StoreError.unexpected("journal usage does not match its batch")
         }
@@ -135,10 +137,12 @@ private extension JournalStoreGRDB {
     request: JournalStartRequest,
     now: Date
   ) throws -> Bool {
-    guard !request.sourceIDs.isEmpty, request.sourceIDs.count <= JournalLimits.batchSources,
+    guard !request.sourceIDs.isEmpty,
+          request.sourceIDs.count <= JournalLimits.batchSources,
           Set(request.sourceIDs).count == request.sourceIDs.count,
           request.conservativeUsage.providerCallID == request.providerCallID,
-          request.conservativeUsage.runID == nil, request.conservativeUsage.learningScope == nil,
+          request.conservativeUsage.runID == nil,
+          request.conservativeUsage.learningScope == nil,
           request.conservativeUsage.sessionID == request.sessionID
     else {
       return false

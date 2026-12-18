@@ -49,12 +49,11 @@ struct ProviderCompositionTests {
     config: AppConfig,
     recorder: CloseRecorder,
     makeManagedStore: @escaping @Sendable (_ stateRoot: URL) -> any LLMCredentialStore,
-    buildDaemon:
-      @escaping @Sendable (
-        _ builder: DaemonBuilder,
-        _ stack: RosterStack,
-        _ cooldown: PrimaryRouteCooldown<ContinuousClock>
-      ) async throws -> DaemonRuntimeBundle
+    buildDaemon: @escaping @Sendable (
+      _ builder: DaemonBuilder,
+      _ stack: RosterStack,
+      _ cooldown: PrimaryRouteCooldown<ContinuousClock>
+    ) async throws -> DaemonRuntimeBundle
   ) throws -> RunComposition {
     var composition = RunComposition(
       config: config,

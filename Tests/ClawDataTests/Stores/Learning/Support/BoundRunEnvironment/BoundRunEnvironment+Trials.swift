@@ -138,11 +138,9 @@ extension BoundRunEnvironment {
 
   func corruptAssignmentGeneration(runID: Int64) throws {
     try queue.write { db in
-      try db.execute(
-        sql:
-          "UPDATE trial_assignments SET trial_generation = trial_generation + 1 WHERE run_id = ?",
-        arguments: [runID]
-      )
+      let sql =
+        "UPDATE trial_assignments SET trial_generation = trial_generation + 1 WHERE run_id = ?"
+      try db.execute(sql: sql, arguments: [runID])
     }
   }
 

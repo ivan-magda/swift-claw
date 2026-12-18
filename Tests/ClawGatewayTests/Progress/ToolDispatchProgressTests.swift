@@ -100,15 +100,12 @@ struct ToolDispatchProgressTests {
     let state = DispatchProgressState()
     state.releaseIdentification.open()
     let dispatcher = progressDispatcher(tool: tool)
+    let argumentsJSON =
+      #"{"url":"https://user:password@swift.org/getting-started/?token=hidden#part"}"#
 
     // when
     _ = await dispatcher.dispatch(
-      call: ToolCall(
-        id: "step",
-        name: tool.definition.name,
-        argumentsJSON:
-          #"{"url":"https://user:password@swift.org/getting-started/?token=hidden#part"}"#
-      ),
+      call: ToolCall(id: "step", name: tool.definition.name, argumentsJSON: argumentsJSON),
       context: progressDispatchContext(),
       progress: state.reporter
     )

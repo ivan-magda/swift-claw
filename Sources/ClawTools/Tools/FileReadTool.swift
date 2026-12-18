@@ -6,6 +6,9 @@ import Foundation
 /// resolved) and the canonical workspace root must be a path-component prefix of the FINAL
 /// target.
 public struct FileReadTool: Tool {
+  private static let toolDescription =
+    "Read a UTF-8 text file from the workspace. The path is relative to the workspace root."
+
   private let workspaceRoot: URL
   private let redactor: SecretRedactor
   private let outputCapGraphemes: Int
@@ -23,8 +26,7 @@ public struct FileReadTool: Tool {
   public var definition: ToolDefinition {
     ToolDefinition(
       name: BuiltinToolNames.fileRead,
-      description:
-        "Read a UTF-8 text file from the workspace. The path is relative to the workspace root.",
+      description: Self.toolDescription,
       parameters: .object([
         "type": .string("object"),
         "properties": .object([

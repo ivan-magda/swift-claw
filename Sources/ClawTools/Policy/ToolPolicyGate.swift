@@ -350,11 +350,9 @@ private extension ToolPolicyGate {
     argsRedacted: String
   ) -> Verdict {
     guard tool.executesOnlyViaApproval == false else {
-      return askTierBlock(
-        reason:
-          "\(call.name) needs the owner's approval, which a group chat has no way to ask for.",
-        argsRedacted: argsRedacted
-      )
+      let reason =
+        "\(call.name) needs the owner's approval, which a group chat has no way to ask for."
+      return askTierBlock(reason: reason, argsRedacted: argsRedacted)
     }
 
     let basename = (target as NSString).lastPathComponent

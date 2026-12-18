@@ -129,7 +129,8 @@ public enum ProgressText {
   ) -> String? {
     guard let scheme = url.scheme?.lowercased(),
           scheme == "http" || scheme == "https",
-          let host = url.host, !host.isEmpty
+          let host = url.host,
+          !host.isEmpty
     else {
       return nil
     }
@@ -142,7 +143,8 @@ public enum ProgressText {
 
     let segments = safe.split(separator: "/", omittingEmptySubsequences: true)
     guard let safeHost = segments.first,
-          let leaf = segments.last, segments.count > 1,
+          let leaf = segments.last,
+          segments.count > 1,
           safeHost.count + 3 < limit
     else {
       return String(safe.prefix(limit - 1)) + "…"
@@ -156,8 +158,11 @@ public enum ProgressText {
   /// home, drive or backslash form, no control characters, and no empty, `.` or `..` component.
   /// Dispatch and the reducer both apply it, so neither layer trusts the other to have vetted it.
   package static func isWorkspaceRelativePath(_ path: String) -> Bool {
-    guard !path.isEmpty, !path.hasPrefix("/"), !path.hasPrefix("~"),
-          !path.contains("\\"), !path.contains(":")
+    guard !path.isEmpty,
+          !path.hasPrefix("/"),
+          !path.hasPrefix("~"),
+          !path.contains("\\"),
+          !path.contains(":")
     else {
       return false
     }

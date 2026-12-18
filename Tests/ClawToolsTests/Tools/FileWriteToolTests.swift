@@ -88,7 +88,7 @@ struct FileWriteToolTests {
 
     // when / then — overwrite:false (and the missing-flag default) refuse at gate time
     guard case .refused(let reason) = tool.canonicalTarget(
-        arguments: args(path: "plan.md", content: "new", overwrite: false)
+      arguments: args(path: "plan.md", content: "new", overwrite: false)
     )
     else {
       Issue.record("expected a refusal for overwrite:false on an existing file")
@@ -111,7 +111,7 @@ struct FileWriteToolTests {
 
     // when / then — the flag must match the approved mode: no target, no overwrite
     guard case .refused(let reason) = makeTool(root: root).canonicalTarget(
-        arguments: args(path: "fresh.md", content: "new", overwrite: true)
+      arguments: args(path: "fresh.md", content: "new", overwrite: true)
     )
     else {
       Issue.record("expected overwrite: true on a missing target to refuse at gate time")
@@ -127,7 +127,7 @@ struct FileWriteToolTests {
 
     // when / then
     guard case .refused(let reason) = makeTool(root: try makeWorkspace()).canonicalTarget(
-        arguments: args(path: "big.txt", content: huge)
+      arguments: args(path: "big.txt", content: huge)
     )
     else {
       Issue.record("expected the size cap to refuse")

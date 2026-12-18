@@ -459,7 +459,9 @@ private extension ChatGPTResponsesAccumulator {
 private extension ChatGPTResponsesAccumulator {
   mutating func commentary(index: Int, text: LLMProgressText) throws -> [StreamEvent] {
     guard progressExplanationsEnabled,
-          let item = items[index], item.type == .message, item.phase == .commentary,
+          let item = items[index],
+          item.type == .message,
+          item.phase == .commentary,
           item.done == nil
     else {
       return []
