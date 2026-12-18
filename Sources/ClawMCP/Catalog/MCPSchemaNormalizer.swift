@@ -107,7 +107,8 @@ private extension MCPSchemaNormalizer {
     let nonNullBranches = branches.filter {
       isNullType($0) == false
     }
-    guard nonNullBranches.count == 1, nonNullBranches.count < branches.count,
+    guard nonNullBranches.count == 1,
+          nonNullBranches.count < branches.count,
           case .object(let branch) = nonNullBranches[0]
     else {
       return object

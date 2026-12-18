@@ -67,12 +67,9 @@ enum MCPDoctorRows {
     guard orphans.isEmpty == false else {
       return nil
     }
-    return row(
-      key: "mcp.unbound_tokens",
-      value:
-        "\(orphans.joined(separator: ", ")) — not in the config; clawd mcp clear-token removes",
-      ok: true
-    )
+    let value =
+      "\(orphans.joined(separator: ", ")) — not in the config; clawd mcp clear-token removes"
+    return row(key: "mcp.unbound_tokens", value: value, ok: true)
   }
 }
 

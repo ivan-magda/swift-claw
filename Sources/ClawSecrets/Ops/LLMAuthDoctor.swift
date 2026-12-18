@@ -107,11 +107,9 @@ private extension LLMAuthDoctor {
   /// A failing decrypt row. The store's error taxonomy is closed and path-free, so naming the reason
   /// is safe; the stored bytes never reach here, so nothing an owner should not see can.
   static func unreadable(provider: String, error: LLMCredentialStoreError) -> DoctorRowResult {
-    DoctorRowResult(
-      value:
-        "\(provider) mode=oauth credential unreadable (\(reason(error))); run: clawd auth login",
-      ok: false
-    )
+    let value =
+      "\(provider) mode=oauth credential unreadable (\(reason(error))); run: clawd auth login"
+    return DoctorRowResult(value: value, ok: false)
   }
 
   static func reason(_ error: LLMCredentialStoreError) -> String {

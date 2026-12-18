@@ -103,7 +103,8 @@ package struct JournalSummaryCodec: Sendable {
       let citedSources = sources.filter {
         note.sourceIDs.contains($0.id)
       }
-      guard !note.sourceIDs.isEmpty, Set(note.sourceIDs).count == note.sourceIDs.count,
+      guard !note.sourceIDs.isEmpty,
+            Set(note.sourceIDs).count == note.sourceIDs.count,
             citedSources.count == note.sourceIDs.count,
             !note.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             note.text.count <= JournalLimits.noteGraphemes
@@ -269,7 +270,8 @@ private extension JournalSummaryCodec {
     var supportOnlySourceIDs: Set<String> = []
     let activities = try sources.map { source in
       let proposal = source.supportingProposal
-      if let proposal, !activitySourceIDs.contains(proposal.sourceID),
+      if let proposal,
+         !activitySourceIDs.contains(proposal.sourceID),
          supportOnlySourceIDs.insert(proposal.sourceID).inserted
       {
         supportOnlyProposals.append(proposal)

@@ -213,11 +213,12 @@ private extension AsyncHTTPExecutor {
   static func terminationForSink(_ error: BoundedAsyncChannelError) -> HTTPStreamTermination {
     switch error {
     case .elementExceedsCapacity(let weight, let capacity):
+      let safeMessage =
+        "response body chunk of \(weight) bytes exceeds the \(capacity)-byte unread limit"
       return .failed(
         HTTPTransportFailure(
           disposition: .mayHaveBeenSent,
-          safeMessage:
-            "response body chunk of \(weight) bytes exceeds the \(capacity)-byte unread limit"
+          safeMessage: safeMessage
         )
       )
     case .channelFinished:

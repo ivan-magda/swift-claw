@@ -198,8 +198,7 @@ private extension ScheduledLearningStoreGRDB {
 
     let hasUnconsumedTargets = try rowExists(
       db,
-      sql:
-        "SELECT EXISTS(SELECT 1 FROM feedback_targets WHERE job_id = ? AND consumed_at IS NULL)",
+      sql: "SELECT EXISTS(SELECT 1 FROM feedback_targets WHERE job_id = ? AND consumed_at IS NULL)",
       arguments: [state.jobID]
     )
     guard !hasUnconsumedTargets else {

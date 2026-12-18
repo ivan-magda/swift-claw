@@ -17,8 +17,11 @@ extension AppConfig {
       try price(for: fallback, env: env, keys: .fallback)
     }
 
-    if let fallbackRoute, fallbackRoute.configuredReference == route.configuredReference,
-       let primaryPrice, let fallbackPrice, primaryPrice != fallbackPrice
+    if let fallbackRoute,
+       fallbackRoute.configuredReference == route.configuredReference,
+       let primaryPrice,
+       let fallbackPrice,
+       primaryPrice != fallbackPrice
     {
       throw ConfigError.conflictingLLMPrices(reference: route.configuredReference)
     }

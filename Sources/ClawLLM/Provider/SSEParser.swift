@@ -260,8 +260,10 @@ private extension SSEParser {
   ) throws -> [StreamEvent] {
     var events: [StreamEvent] = []
     for detail in details {
-      guard detail.type == "reasoning.summary", let text = detail.summary,
-            !text.isEmpty, (detail.index ?? 0) >= 0
+      guard detail.type == "reasoning.summary",
+            let text = detail.summary,
+            !text.isEmpty,
+            (detail.index ?? 0) >= 0
       else {
         continue
       }

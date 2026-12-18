@@ -331,11 +331,10 @@ private final class MaintenanceFixture: @unchecked Sendable {
       path: "clawd-maintenance-tests-\(UUID().uuidString.lowercased())"
     )
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-    guard let workloadImage = PinnedImageReference.parse(
-        // swiftlint:disable:next line_length // Keep the full pinned image digest intact.
-        "cgr.dev/swift-claw/python@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    )
-    else {
+    let digestReference =
+      // swiftlint:disable:next line_length // Keep the full pinned image digest intact.
+      "cgr.dev/swift-claw/python@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    guard let workloadImage = PinnedImageReference.parse(digestReference) else {
       throw MaintenanceFixtureError.missingIdentity
     }
     settings = ExecSandboxSettings(workloadImage: workloadImage, memoryMiB: 1024, cpus: 4)

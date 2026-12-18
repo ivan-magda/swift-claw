@@ -100,8 +100,7 @@ struct JournalValueTests {
         ownerText: "Owner",
         assistantText: String(
           repeating: "a",
-          count:
-            field == "assistant" ? JournalLimits.assistantTextGraphemes + 1 : 1
+          count: field == "assistant" ? JournalLimits.assistantTextGraphemes + 1 : 1
         ),
         supportingProposal: proposal,
         coderJobID: nil,

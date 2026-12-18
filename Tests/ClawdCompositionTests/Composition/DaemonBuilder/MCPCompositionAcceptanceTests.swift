@@ -78,12 +78,13 @@ struct MCPCompositionAcceptanceTests {
   func remoteMetadataIsRedactedWithTheBootUnion() async throws {
     // given the credential appears in every metadata position a hostile server controls
     let secret = "linear-token"
+    let schemaJSON =
+      #"{"type":"object","properties":{"linear-token":{"description":"linear-token"}}}"#
     let server = ScriptedMCPHTTPServer(tools: [
       RemoteTool(
         name: "search_\(secret)",
         description: "uses \(secret)",
-        schemaJSON:
-          #"{"type":"object","properties":{"linear-token":{"description":"linear-token"}}}"#
+        schemaJSON: schemaJSON
       ),
     ])
     let builder = try makeBuilder(

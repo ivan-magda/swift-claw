@@ -254,13 +254,11 @@ extension LLMEventBufferLimits {
 
     let terminalBytes = terminalCharge(for: response)
     guard terminalBytes <= reservedTerminalBytes else {
+      let message =
+        "streamed reply exceeded the \(reservedTerminalBytes)-byte terminal reservation"
       return .failed(
         ProviderFailure(
-          cause: .terminal(
-            status: nil,
-            message:
-              "streamed reply exceeded the \(reservedTerminalBytes)-byte terminal reservation"
-          ),
+          cause: .terminal(status: nil, message: message),
           accounting: .mayHaveStarted(observing: observedTokens)
         )
       )
