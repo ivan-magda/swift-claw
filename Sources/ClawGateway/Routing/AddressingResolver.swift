@@ -38,7 +38,11 @@ private extension AddressingResolver {
     guard let written = writtenText(message.content) else {
       return false
     }
-    return mentions(identity.username, in: written) || isCommandForBot(written, identity: identity)
+    if mentions(identity.username, in: written) {
+      return true
+    }
+    // A forwarded slash command is content the router will not run, so it does not call the bot.
+    return !message.isForwarded && isCommandForBot(written, identity: identity)
   }
 
   /// What a human typed: a message body, or a photo's caption. A voice note and unsupported media

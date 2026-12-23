@@ -158,6 +158,7 @@ Requirements tagged *(v1)* are part of the daily-driver milestone (§9); others 
   - Media that clawd still cannot read (document / sticker / video / audio) gets a friendly "I can't read X yet" reply.
   - **Caption text on media clawd cannot read is captured and processed as text.** A photo's caption instead travels *with* the photo, as one turn.
   - A photo caption and a voice transcript are **never** parsed as a command and never answer a pending confirmation. Neither carries proof it originated with the owner, so neither may steer a control path.
+  - **Forwarded text** is content too: it runs as a normal turn, is never parsed as a command, and never answers a pending confirmation. Like any other unrelated text, it drops one.
   - An **edited user message** is treated as a `/retry` of that turn.
 
 ### 6.2 Access control & rate limiting

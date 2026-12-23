@@ -182,6 +182,8 @@ public struct IncomingMessage: Sendable, Equatable {
   public let replyToMessageID: Int64?
   public let replyToUserID: Int64?
   public let senderDisplayName: String?
+  /// The sender forwarded this text instead of writing it, so it is never a command or an answer.
+  public let isForwarded: Bool
   public let migratedToChatID: Int64?
 
   public init(
@@ -197,6 +199,7 @@ public struct IncomingMessage: Sendable, Equatable {
     replyToMessageID: Int64? = nil,
     replyToUserID: Int64? = nil,
     senderDisplayName: String? = nil,
+    isForwarded: Bool = false,
     migratedToChatID: Int64? = nil,
     sourceTimestamp: Date? = nil
   ) {
@@ -213,6 +216,7 @@ public struct IncomingMessage: Sendable, Equatable {
     self.replyToMessageID = replyToMessageID
     self.replyToUserID = replyToUserID
     self.senderDisplayName = senderDisplayName
+    self.isForwarded = isForwarded
     self.migratedToChatID = migratedToChatID
   }
 
@@ -261,6 +265,7 @@ public struct IncomingMessage: Sendable, Equatable {
       replyToMessageID: message.replyToMessageID,
       replyToUserID: message.replyToUserID,
       senderDisplayName: message.senderDisplayName,
+      isForwarded: message.isForwarded,
       migratedToChatID: message.migratedToChatID,
       sourceTimestamp: isEdited ? message.editDate : message.date
     )
