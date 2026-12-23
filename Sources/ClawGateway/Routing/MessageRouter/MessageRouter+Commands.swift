@@ -40,7 +40,6 @@ extension MessageRouter {
       }
     }
 
-    // Someone else may have written forwarded text, so a leading slash there is only content.
     let command: Command =
       message.isForwarded ? .plain(text) : Command.parse(text, botUsername: botUsername)
     return try await routeAllowed(command, rawUpdate: rawUpdate, message: message, mode: mode)

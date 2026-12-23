@@ -43,7 +43,6 @@ struct ConfirmationResolver: Sendable {
       return nil
     }
 
-    // A forwarded "yes" was not written as an answer, so it drops the entry like any other text.
     let reply: ConfirmationReply = message.isForwarded ? .other : ConfirmationReply.parse(text)
     switch reply {
     case .confirm:
