@@ -40,7 +40,8 @@ extension MessageRouter {
       }
     }
 
-    let command = Command.parse(text, botUsername: botUsername)
+    let command: Command =
+      message.isForwarded ? .plain(text) : Command.parse(text, botUsername: botUsername)
     return try await routeAllowed(command, rawUpdate: rawUpdate, message: message, mode: mode)
   }
 

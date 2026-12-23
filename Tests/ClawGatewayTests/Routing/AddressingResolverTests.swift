@@ -17,7 +17,8 @@ struct AddressingResolverTests {
     photo: Bool = false,
     voice: Bool = false,
     unsupported: String? = nil,
-    replyToUserID: Int64? = nil
+    replyToUserID: Int64? = nil,
+    isForwarded: Bool = false
   ) -> IncomingMessage {
     let content: IncomingMessage.Content
     if photo {
@@ -49,7 +50,8 @@ struct AddressingResolverTests {
       messageThreadID: 12,
       replyToMessageID: replyToUserID == nil ? nil : 5,
       replyToUserID: replyToUserID,
-      senderDisplayName: "Attendee"
+      senderDisplayName: "Attendee",
+      isForwarded: isForwarded
     )
   }
 
@@ -160,6 +162,15 @@ struct AddressingResolverTests {
   func aCommandForAnotherBotDoesNotAddressUs() {
     // given
     let message = groupMessage(text: "/doctor@other_bot")
+
+    // when / then
+    #expect(resolver(identity: identity).isAddressed(message, mode: .group) == false)
+  }
+
+  @Test
+  func aForwardedCommandDoesNotAddressTheBot() {
+    // given — someone shares a post that opens with a command this bot also has
+    let message = groupMessage(text: "/new starts a fresh Claude Code session", isForwarded: true)
 
     // when / then
     #expect(resolver(identity: identity).isAddressed(message, mode: .group) == false)

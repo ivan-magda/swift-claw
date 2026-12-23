@@ -43,7 +43,8 @@ struct ConfirmationResolver: Sendable {
       return nil
     }
 
-    switch ConfirmationReply.parse(text) {
+    let reply: ConfirmationReply = message.isForwarded ? .other : ConfirmationReply.parse(text)
+    switch reply {
     case .confirm:
       return try await commitPending(
         entry,

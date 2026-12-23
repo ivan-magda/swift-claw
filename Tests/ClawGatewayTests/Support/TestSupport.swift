@@ -280,7 +280,8 @@ func textUpdate(
   chatKind: ChatKind = .private,
   chatTitle: String? = nil,
   messageThreadID: Int64? = nil,
-  senderDisplayName: String? = nil
+  senderDisplayName: String? = nil,
+  isForwarded: Bool = false
 ) -> RawUpdate {
   RawUpdate(
     updateID: id,
@@ -294,7 +295,8 @@ func textUpdate(
       chatKind: chatKind,
       chatTitle: chatTitle,
       messageThreadID: messageThreadID,
-      senderDisplayName: senderDisplayName
+      senderDisplayName: senderDisplayName,
+      isForwarded: isForwarded
     ),
     editedMessage: nil
   )
