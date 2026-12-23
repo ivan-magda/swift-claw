@@ -182,7 +182,6 @@ public struct IncomingMessage: Sendable, Equatable {
   public let replyToMessageID: Int64?
   public let replyToUserID: Int64?
   public let senderDisplayName: String?
-  /// The sender forwarded this text instead of writing it, so it is never a command or an answer.
   public let isForwarded: Bool
   public let migratedToChatID: Int64?
 
