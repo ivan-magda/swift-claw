@@ -25,6 +25,9 @@ Pushing a release tag needs the maintainer's authorization for that release
 - The tag push starts the workflow, which creates the GitHub release itself. Do not run
   `gh release create` by hand. A hyphen in the tag (`v1.0.0-rc.1`) makes it a prerelease.
 - Recent runs took 8 to 12 minutes. Nothing is published until both binaries build.
+- If `macos-binary` is cancelled with "The job was not acquired by Runner", GitHub never assigned a
+  runner and `publish` is skipped. Run `gh run rerun <run-id> --failed`, which keeps the finished
+  Linux build. Do not move the tag or create a new one. This happened on v0.16.7.
 
 ## Release notes and final check
 
