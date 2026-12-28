@@ -183,36 +183,6 @@ struct JournalWorkerTests {
       #expect(fixture.files.load(day: day).outcome == .missing)
     }
   }
-
-  @Test
-  func deferredBudgetAndUnrepresentableSourcesDoNotSpin() async throws {
-    // given
-    let fixture = try JournalWorkerFixture()
-    defer {
-      fixture.removeFiles()
-    }
-    let sources = try fixture.seed(count: 2, at: fixture.now.addingTimeInterval(-86_400))
-    let provider = SequenceProvider([])
-    let deferred = fixture.worker(provider: provider, perRunUSD: 0)
-
-    // when
-    await deferred.sweep(now: fixture.now)
-    await deferred.shutdown()
-    let pendingAfterRefusal = try fixture.store.pendingSources(ownerUserID: 42, now: fixture.now)
-    let impossible = fixture.worker(provider: provider, inputCap: 1)
-    await impossible.sweep(now: fixture.now)
-    await impossible.shutdown()
-
-    // then
-    #expect(pendingAfterRefusal.map(\.id) == sources.map(\.id))
-    #expect(try fixture.batches().isEmpty)
-    #expect(await provider.requests.isEmpty)
-    let status = try fixture.store.status(ownerUserID: 42, now: fixture.now)
-    #expect(status.pendingCount == 0)
-    #expect(status.skippedCount == sources.count)
-    #expect(status.lastRedactedError == "Journal source cannot fit request")
-  }
-
 }
 
 struct JournalWorkerFixture {

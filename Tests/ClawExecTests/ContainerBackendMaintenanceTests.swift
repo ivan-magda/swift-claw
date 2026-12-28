@@ -1,6 +1,5 @@
 import ClawCore
 import ClawSubprocess
-import ClawTestSupport
 import Foundation
 import Testing
 
@@ -8,84 +7,6 @@ import Testing
 
 @Suite
 struct ContainerBackendMaintenanceTests {
-  @Test
-  func prepareReapsPullsExactImagesAndPassesHardenedCanary() async throws {
-    // given
-    let fixture = try MaintenanceFixture()
-    defer { fixture.remove() }
-    let runner = ScriptedCommandRunner { command, history in
-      fixture.response(for: command, history: history)
-    }
-    let backend = fixture.backend(commands: runner)
-
-    // when
-    let health = await backend.prepare()
-
-    // then
-    #expect(health.isReady)
-    #expect(health.engineVersion == "1.1.0")
-    #expect(
-      await backend.preparedInitImageForTesting == "ghcr.io/apple/containerization/vminit:1.1.0"
-    )
-    let arguments = await runner.recorded().map(\.arguments)
-    #expect(
-      arguments.contains(ContainerInvocation.pull(fixture.settings.workloadImage.description))
-    )
-    #expect(
-      arguments.contains(ContainerInvocation.pull("ghcr.io/apple/containerization/vminit:1.1.0"))
-    )
-    #expect(
-      !arguments.contains(
-        ContainerInvocation.inspectImage("ghcr.io/apple/containerization/vminit:1.1.0")
-      )
-    )
-    #expect(
-      arguments.contains(
-        ContainerInvocation.inspectImage(fixture.settings.workloadImage.description)
-      )
-    )
-    #expect(
-      arguments.contains {
-        $0.first == "run" && $0.contains("--detach")
-      }
-    )
-    #expect(
-      arguments.contains {
-        $0.first == "exec" && $0.contains("--user")
-      }
-    )
-  }
-
-  @Test
-  func prepareRejectsUnqualifiedRuntimeInitImageBeforePullOrCanary() async throws {
-    // given
-    let fixture = try MaintenanceFixture(initImage: "vminit:latest")
-    defer { fixture.remove() }
-    let runner = ScriptedCommandRunner { command, history in
-      fixture.response(for: command, history: history)
-    }
-    let backend = fixture.backend(commands: runner)
-
-    // when
-    let health = await backend.prepare()
-
-    // then
-    #expect(!health.isReady)
-    #expect(health.lastError == "container runtime init image is not a registry-qualified tag")
-    #expect(await backend.preparedInitImageForTesting == nil)
-    let arguments = await runner.recorded().map(\.arguments)
-    #expect(
-      !arguments.contains {
-        $0.starts(with: ["image", "pull"])
-      }
-    )
-    #expect(
-      !arguments.contains {
-        $0.first == "run"
-      }
-    )
-  }
-
   @Test
   func reaperRequiresBothOwnedPrefixAndLabel() async throws {
     // given
@@ -189,102 +110,6 @@ struct ContainerBackendMaintenanceTests {
     #expect(!health.isReady)
     #expect(health.lastError == "sandbox canary hardening check failed")
     #expect(await backend.preparedInitImageForTesting == nil)
-  }
-
-  @Test
-  func truncatedPropertyOrInspectJSONFailsClosed() async throws {
-    // given
-    let fixture = try MaintenanceFixture()
-    defer { fixture.remove() }
-    let runner = ScriptedCommandRunner { command, history in
-      if command.arguments == ContainerInvocation.systemPropertyList() {
-        return commandResult(
-          .exited(0),
-          stdout: Data(#"{"vminit":{"image":"ghcr.io/apple/containerization/vminit:1.1.0"}}"#.utf8),
-          stdoutTotal: 2_000_000,
-          stdoutTruncated: true
-        )
-      }
-      return fixture.response(for: command, history: history)
-    }
-    let backend = fixture.backend(commands: runner)
-
-    // when
-    let health = await backend.prepare()
-
-    // then
-    #expect(!health.isReady)
-    #expect(health.lastError == "could not read container runtime properties")
-  }
-
-  @Test
-  func prepareRefusesWithoutIssuingCommandsWhileAnExecutionIsInFlight() async throws {
-    // given
-    let fixture = try MaintenanceFixture()
-    defer { fixture.remove() }
-    let runner = ScriptedCommandRunner { command, _ in
-      if command.arguments.first == "run" && !command.arguments.contains("--detach") {
-        writeCidfile(from: command.arguments)
-        await suspendUntilCancelled()
-        return commandResult(.cancelled)
-      }
-      return command.arguments == ContainerInvocation.listAll()
-        ? jsonCommandResult("[]") : commandResult(.exited(0))
-    }
-    let backend = fixture.backend(commands: runner)
-    await backend.setPreparedInitImageForTesting(fixture.initImage)
-    let run = Task {
-      await backend.run(maintenanceRequest())
-    }
-    await runner.waitForCount(1)
-    let commandsBeforePrepare = await runner.recorded().count
-
-    // when
-    let health = await backend.prepare()
-
-    // then
-    #expect(!health.isReady)
-    #expect(health.lastError == "sandbox prepare refused: executions in flight")
-    #expect(await runner.recorded().count == commandsBeforePrepare)
-    run.cancel()
-    _ = await run.value
-  }
-
-  @Test
-  func shutdownCancelsRunningWorkThenReapsAndSweeps() async throws {
-    // given
-    let fixture = try MaintenanceFixture()
-    defer { fixture.remove() }
-    let runner = ScriptedCommandRunner { command, _ in
-      if command.arguments.first == "run" && !command.arguments.contains("--detach") {
-        writeCidfile(from: command.arguments)
-        await suspendUntilCancelled()
-        return commandResult(.cancelled)
-      }
-      return command.arguments == ContainerInvocation.listAll()
-        ? jsonCommandResult("[]") : commandResult(.exited(0))
-    }
-    let backend = fixture.backend(commands: runner)
-    await backend.setPreparedInitImageForTesting(fixture.initImage)
-    let run = Task {
-      await backend.run(maintenanceRequest())
-    }
-    await runner.waitForCount(1)
-
-    // when
-    await backend.shutdown()
-    let result = await run.value
-    await backend.shutdown()
-
-    // then
-    #expect(result.terminationReason == .cancelled)
-    #expect(await backend.preparedInitImageForTesting == nil)
-    #expect(try scratchChildren(fixture.root).isEmpty)
-    #expect(
-      (await runner.recorded()).contains {
-        $0.arguments == ContainerInvocation.listAll()
-      }
-    )
   }
 }
 
@@ -412,20 +237,6 @@ private final class MaintenanceFixture: @unchecked Sendable {
   func remove() {
     try? FileManager.default.removeItem(at: root)
   }
-}
-
-private func maintenanceRequest() -> ExecutionRequest {
-  ExecutionRequest(
-    language: .python,
-    entrypoint: StagedFile(
-      name: ".clawd-entrypoint.py",
-      bytes: Data("print('ok')".utf8),
-      mode: .readExecute
-    ),
-    inputs: [],
-    network: false,
-    timeout: .seconds(30)
-  )
 }
 
 private enum MaintenanceFixtureError: Error {

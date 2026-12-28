@@ -50,7 +50,6 @@ struct SC3Harness {
 
   let waiter: ApprovalWaiter
   let lanes: SessionLaneRegistry
-  let agent: AgentRuntime
   let coderService: CoderService?
   let presentations: TurnPresentationRegistry?
 
@@ -486,7 +485,6 @@ func makeSC3Harness(
     sessionKey: SessionKey.telegramDM(chatID: 7),
     waiter: waiter,
     lanes: lanes,
-    agent: agent,
     coderService: coderService,
     presentations: presentations
   )

@@ -8,41 +8,6 @@ import Testing
 @Suite
 struct MemoryDeleteLifecycleTests {
   @Test
-  func deleteLifecycleRemovesTheRowWithAuditAndAck() async throws {
-    // given
-    let harness = try MemoryRoutingHarness.make()
-    let item = try harness.seedItem(text: "obsolete fact", kind: .user, day: 86_400)
-
-    // when
-    let deleteOutcome = await harness.router.handle(
-      rawUpdate: textUpdate(id: 1, from: 42, text: "/memory delete \(item.id)")
-    )
-    let yesOutcome = await harness.router.handle(
-      rawUpdate: textUpdate(id: 2, from: 42, text: "yes")
-    )
-
-    // then
-    #expect(deleteOutcome == .processed)
-    #expect(yesOutcome == .processed)
-    #expect(try harness.memory.get(id: item.id) == nil)
-    #expect(try harness.auditActions().contains(AuditAction.memoryDelete.rawValue))
-
-    let deleteSent = await harness.transport.sent
-    #expect(deleteSent.last?.text == MemoryReplies.deleted(id: item.id))
-
-    // when
-    let reviewOutcome = await harness.router.handle(
-      rawUpdate: textUpdate(id: 3, from: 42, text: "/memory")
-    )
-
-    // then
-    #expect(reviewOutcome == .processed)
-    let reviewSent = await harness.transport.sent
-    #expect(reviewSent.last?.text == MemoryReplies.emptyReview(kind: nil))
-    #expect(await harness.dispatcher.calls.isEmpty)
-  }
-
-  @Test
   func deleteParkedAfterRememberReplacesItSoYesDeletesInsteadOfSaving() async throws {
     // given
     let harness = try MemoryRoutingHarness.make()

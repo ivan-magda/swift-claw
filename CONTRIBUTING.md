@@ -57,9 +57,11 @@ Day-to-day commands, including how to run the daemon locally, live in
 - For Swift changes, `scripts/lint.sh`, then `swift build`, then `swift test` green.
   CI runs tests on macOS and Linux, and the lint gate on Linux. For documentation-only
   changes, check affected links, examples, and template syntax as applicable.
-- Tests for behavior changes, structured as Given-When-Then
-  (`// given` / `// when` / `// then`). [docs/TESTING.md](docs/TESTING.md) is
-  the rubric for what earns a test.
+- **Default to no new test.** Add one only when a realistic mistake could lose or repeat work,
+  corrupt data, breach security or authorization, break compatibility, misroute critical input
+  or cause serious harm in a rare configuration. First try extending an existing test.
+  See [the testing rules](docs/TESTING.md) for exclusions, time budgets and how to recover a
+  deleted regression test. Keep `// given`, `// when` and `// then` in Swift tests.
 - Design changes reflected in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   That document is normative: where code and spec disagree, the spec wins,
   so change both together.

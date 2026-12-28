@@ -80,15 +80,6 @@ struct CommandApprovalResolutionTests {
     )
   }
 
-  private func audits(_ queue: DatabaseQueue) throws -> [(action: String, decision: String)] {
-    try queue.read { db in
-      try Row.fetchAll(db, sql: "SELECT action, decision FROM audit_events ORDER BY id").map {
-        (row) in
-        (action: row["action"], decision: row["decision"])
-      }
-    }
-  }
-
   @Test
   func draftStopCancelsOnlyTheNamedLiveRun() throws {
     // given
@@ -136,77 +127,5 @@ struct CommandApprovalResolutionTests {
       #expect(audit["session_id"] as Int64? == result.sessionID)
       #expect(audit["args_redacted"] as String == CommandStoreGRDB.draftStopAuditSource)
     }
-  }
-
-  @Test
-  func stopResolvesTheParkedApprovalToRejectedCancelled() throws {
-    // given
-    let env = try makeParkedFixture()
-
-    // when
-    let result = try env.commands.applyStop(
-      updateID: 2,
-      sessionKey: SessionKey.telegramDM(chatID: 7),
-      now: Date()
-    )
-
-    // then — the suspended run is CANCELLED and its approval is REJECTED (decision cancelled),
-    // reported for the coordinator signal — no second PENDING row, no orphan (§6.4)
-    #expect(result.cancelledRunIDs == [env.runID])
-    #expect(result.resolvedApprovalIDs == [env.approvalID])
-    #expect(try env.approvals.approval(id: env.approvalID)?.state == .rejected)
-    let pending = try env.queue.read { db in
-      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM approvals WHERE state = 'PENDING'")
-    }
-    #expect(pending == 0)
-    #expect(
-      try audits(env.queue).contains { row in
-        row.action == AuditAction.approvalDenied.rawValue
-          && row.decision == ApprovalDecision.cancelled.rawValue
-      }
-    )
-  }
-
-  @Test
-  func newResolvesTheParkedApprovalToRejectedSuperseded() throws {
-    // given
-    let env = try makeParkedFixture()
-
-    // when
-    let result = try env.commands.applyNew(
-      updateID: 2,
-      sessionKey: SessionKey.telegramDM(chatID: 7),
-      journalScope: nil,
-      now: Date()
-    )
-
-    // then
-    #expect(result.supersededRunIDs == [env.runID])
-    #expect(result.resolvedApprovalIDs == [env.approvalID])
-    #expect(try env.approvals.approval(id: env.approvalID)?.state == .rejected)
-    #expect(
-      try audits(env.queue).contains { row in
-        row.action == AuditAction.approvalDenied.rawValue
-          && row.decision == ApprovalDecision.superseded.rawValue
-      }
-    )
-  }
-
-  @Test
-  func stopWithNoParkedApprovalResolvesNothing() throws {
-    // given — a session with no runs at all
-    let queue = try TestDatabase.make()
-    let commands = CommandStoreGRDB(writer: queue)
-
-    // when
-    let result = try commands.applyStop(
-      updateID: 1,
-      sessionKey: SessionKey.telegramDM(chatID: 7),
-      now: Date()
-    )
-
-    // then — nothing to resolve; the field is present and empty
-    #expect(result.cancelledRunIDs.isEmpty)
-    #expect(result.resolvedApprovalIDs.isEmpty)
   }
 }

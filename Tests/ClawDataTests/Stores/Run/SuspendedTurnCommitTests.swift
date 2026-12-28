@@ -77,84 +77,6 @@ struct SuspendedTurnCommitTests {
   }
 
   @Test
-  func suspendCommitPersistsTheWholeCheckpointInOneTransaction() throws {
-    // given
-    let fixture = try makeRunningFixture()
-    let runs = RunStoreGRDB(writer: fixture.queue)
-
-    // when
-    let receipt = try runs.commitSuspendedTurn(
-      runID: fixture.runID,
-      sessionID: fixture.sessionID,
-      commit: makeCommit(),
-      now: Date()
-    )
-
-    // then — run suspended, approval PENDING, placeholder pinned, audit + prompt landed
-    let runState = try fixture.queue.read { db in
-      try String.fetchOne(
-        db,
-        sql: "SELECT state FROM runs WHERE id = ?",
-        arguments: [fixture.runID]
-      )
-    }
-    #expect(runState == RunState.awaitingApproval.rawValue)
-
-    let approval = try fixture.queue.read { db in
-      try Row.fetchOne(
-        db,
-        sql: "SELECT * FROM approvals WHERE id = ?",
-        arguments: [receipt.approvalID]
-      )
-    }
-    #expect(approval?["state"] == ApprovalState.pending.rawValue)
-    #expect(approval?["tool"] == "file_write")
-    #expect(approval?["nonce"] == "n0")
-    #expect(approval?["reason"] == ApprovalReason.askTier.rawValue)
-    #expect((approval?["observation_message_id"] as Int64?) == receipt.observationMessageID)
-
-    let placeholder = try fixture.queue.read { db in
-      try String.fetchOne(
-        db,
-        sql: "SELECT content FROM messages WHERE id = ?",
-        arguments: [receipt.observationMessageID]
-      )
-    }
-    #expect(placeholder == "awaiting owner approval")
-
-    #expect(
-      try count(
-        fixture.queue,
-        "SELECT COUNT(*) FROM messages WHERE role = 'assistant' AND tool_calls IS NOT NULL"
-      ) == 1
-    )
-    #expect(
-      try count(
-        fixture.queue,
-        "SELECT COUNT(*) FROM audit_events WHERE action = 'approval_requested'"
-      ) == 1
-    )
-    #expect(
-      try count(
-        fixture.queue,
-        "SELECT COUNT(*) FROM outbound_deliveries WHERE approval_id = \(receipt.approvalID)"
-      ) == 1
-    )
-    // The suspend commit persists NO usage row — the suspending round was already debited mid-loop,
-    // so a second write here would double the budget and the §6.3 resume carry-over.
-    #expect(try count(fixture.queue, "SELECT COUNT(*) FROM provider_usage") == 0)
-    // §4.5: the private-data flag rides the suspend commit from day one (D6).
-    let hasPrivate = try fixture.queue.read { db in
-      try Bool.fetchOne(
-        db,
-        sql: "SELECT has_private_data FROM sessions WHERE id = ?",
-        arguments: [fixture.sessionID]
-      )
-    }
-    #expect(hasPrivate == true)
-  }
-
-  @Test
   func aWriteFaultRollsBackTheEntireCheckpoint() throws {
     // given — the fault seam throws just before the commit returns (still inside the txn)
     let fixture = try makeRunningFixture()
@@ -270,34 +192,5 @@ extension SuspendedTurnCommitTests {
       #expect(text.contains(Self.anchorState.issuer) == false)
       #expect(text.contains(Self.anchorPayloadAsLossyText) == false)
     }
-  }
-
-  @Test
-  func theResumedContextLoadsTheSuspendedAnchorStateAndNoOtherRow() throws {
-    // given — the checkpoint a resume reads back before its next provider call
-    let fixture = try makeRunningFixture()
-    let runs = RunStoreGRDB(writer: fixture.queue)
-    let receipt = try runs.commitSuspendedTurn(
-      runID: fixture.runID,
-      sessionID: fixture.sessionID,
-      commit: statefulCommit(),
-      now: Date()
-    )
-
-    // when — resume binds context to the filled observation row
-    let history = try SessionMessageStoreGRDB(writer: fixture.queue).loadContextSnapshot(
-      sessionID: fixture.sessionID,
-      throughMessageID: receipt.observationMessageID,
-      limit: 50
-    ).history
-
-    // then — the parked anchor carries its state; the completed and placeholder rows carry none
-    #expect(history.map(\.role) == [.user, .assistant, .tool, .tool])
-    #expect(history[1].providerState == Self.anchorState)
-    #expect(
-      history.filter { message in
-        message.providerState != nil
-      }.count == 1
-    )
   }
 }

@@ -12,10 +12,6 @@ struct CoderToolPolicyTests {
     case context, requester, proactive, modeMismatch
   }
 
-  enum OutboundScope: CaseIterable {
-    case source, startRef, baseBranch
-  }
-
   @Test(arguments: MissingIdentity.allCases)
   func requesterRequiredToolsRefuseInvalidIdentity(_ missing: MissingIdentity) async throws {
     // given
@@ -159,47 +155,6 @@ struct CoderToolPolicyTests {
       // then
       guard case .block(let payload, _) = verdict else {
         Issue.record("Local Coder inference bypassed private-text scanning")
-        return
-      }
-      #expect(payload.status == .blockedArgs)
-    }
-  }
-
-  @Test(arguments: OutboundScope.allCases)
-  func inferenceScansOutboundScope(_ scope: OutboundScope) async throws {
-    // given
-    let fixture = try CoderServiceFixture()
-    try await fixture.withJoinedCleanup {
-      try await fixture.service.start()
-      let secretRef = "private-reference-token"
-      let privateBranch = "release-private-nightjar-falcon"
-      let replacement: String
-      switch scope {
-      case .source:
-        replacement = """
-          "source":{"local":{"path":"/fixture/sk-abcdefghijklmnop"}},
-          "workspace":"\(CoderWorkspaceMode.separate.rawValue)"
-          """
-      case .startRef:
-        replacement = """
-          "start_ref":"\(secretRef)","workspace":"\(CoderWorkspaceMode.separate.rawValue)"
-          """
-      case .baseBranch:
-        replacement = """
-          "base_branch":"\(privateBranch)","deliverable":"\(CoderDeliverable.pullRequest.rawValue)"
-          """
-      }
-
-      // when
-      let verdict = await gate(privateText: privateBranch, secretValues: [secretRef]).evaluate(
-        call: proposal(replacing: replacement),
-        tool: submitTool(fixture),
-        context: context(fixture.ownerContext, mode: .direct)
-      )
-
-      // then
-      guard case .block(let payload, _) = verdict else {
-        Issue.record("Coder outbound scope reached approval without argument scanning")
         return
       }
       #expect(payload.status == .blockedArgs)

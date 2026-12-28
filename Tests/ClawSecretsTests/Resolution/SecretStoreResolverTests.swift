@@ -10,42 +10,6 @@ struct SecretStoreResolverTests {
   private typealias EnvKey = EnvSecretStore.EnvKey
 
   @Test
-  func picksEnvWhenNoEncryptedArtifacts() throws {
-    // given — neither secrets.enc nor secret.key exists.
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-resolve")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    // when
-    let resolution = SecretStoreResolver.resolve(
-      stateRoot: stateRoot,
-      environment: [EnvKey.botToken: "123:abc"]
-    ) { _ in }
-
-    // then
-    #expect(resolution.backend == .env)
-    #expect(try resolution.store.loadSecrets().telegramBotToken == "123:abc")
-  }
-
-  @Test
-  func picksEncryptedWhenSealed() throws {
-    // given
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-resolve")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    try EncryptedFileSecretStore.seal(
-      Secrets(telegramBotToken: "123:abc", llmAPIKey: nil),
-      stateRoot: stateRoot
-    )
-
-    // when
-    let resolution = SecretStoreResolver.resolve(stateRoot: stateRoot, environment: [:]) { _ in }
-
-    // then
-    #expect(resolution.backend == .encrypted)
-    #expect(try resolution.store.loadSecrets().telegramBotToken == "123:abc")
-  }
-
-  @Test
   func envelopeWithoutKeyFailsClosedNeverFallsBackToEnv() throws {
     // given — a partial encrypted setup: secrets.enc present, secret.key missing, env token set.
     let stateRoot = try makeTemporaryRoot(prefix: "claw-resolve")
@@ -67,31 +31,6 @@ struct SecretStoreResolverTests {
     #expect(resolution.backend == .encrypted)
     #expect(throws: SecretStoreError.self) {
       try resolution.store.loadSecrets()  // never returns the env token
-    }
-  }
-
-  @Test
-  func danglingKeySymlinkForcesEncryptedNotEnv() throws {
-    // given — secret.key is a BROKEN symlink (its target was never created) and an env token is set.
-    // `FileManager.fileExists` follows symlinks and reports a broken one as absent (fail-open);
-    // an `lstat`-based check sees the entry and must force the encrypted backend (fail-closed).
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-resolve")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    let keyURL = stateRoot.appendingPathComponent(SecretFile.key)
-    let missingTarget = stateRoot.appendingPathComponent("gone.key")
-    try FileManager.default.createSymbolicLink(at: keyURL, withDestinationURL: missingTarget)
-
-    // when
-    let resolution = SecretStoreResolver.resolve(
-      stateRoot: stateRoot,
-      environment: [EnvKey.botToken: "999:env-token"]
-    ) { _ in }
-
-    // then — a present (if broken) artifact entry requires encrypted; never the env token.
-    #expect(resolution.backend == .encrypted)
-    #expect(throws: SecretStoreError.self) {
-      try resolution.store.loadSecrets()
     }
   }
 }

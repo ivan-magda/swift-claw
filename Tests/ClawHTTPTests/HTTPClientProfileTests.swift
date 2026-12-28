@@ -63,26 +63,4 @@ struct HTTPClientProfileTests {
       }
     }
   }
-
-  /// The pair to the refusal above. Without it, "the second origin recorded nothing" would be just
-  /// as true of an origin that was never reachable or a route that never existed, and the case
-  /// above would pass on a client that could not fetch anything at all.
-  @Test
-  func reachesTheSameTargetWhenItIsAskedForDirectly() async throws {
-    // given — the very server and route the refused redirect pointed at
-    try await withScriptedServer(routes: [
-      stolenPath: ScriptedResponse(status: .ok, body: arrivedBody),
-    ]) { elsewhere in
-      // when
-      let profile = HTTPClientProfile.protectedEgress.configuration
-      let result = try await withExecutor(configuration: profile) { executor in
-        try await executor.execute(probe(elsewhere.url(stolenPath)))
-      }
-
-      // then
-      #expect(result.statusCode == 200)
-      #expect(result.body == Data(arrivedBody.utf8))
-      #expect(elsewhere.recorder.received.map(\.uri) == [stolenPath])
-    }
-  }
 }

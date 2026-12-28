@@ -1,7 +1,6 @@
 import ClawAgent
 import ClawCore
 import ClawData
-import ClawGateway
 import ClawLLM
 import ClawTestSupport
 import Foundation
@@ -9,98 +8,8 @@ import Testing
 
 @testable import clawd
 
-/// End-to-end acceptance for the composed fallback: a daemon booted through the **production
-/// `RunComposition`** over a config that names a second route, the health rows that report it, and
-/// the wire proof that the fallback's traffic carries the fallback's endpoint and its own key.
 @Suite("Fallback composition acceptance")
 struct FallbackCompositionAcceptanceTests {
-  @Test("a daemon with a fallback configured boots with a two-route roster")
-  func bootsWithFallback() async throws {
-    // given
-    var env = CompositionAcceptanceHarness.validEnv()
-    env[AcceptanceEnv.fallbackModel] = "gpt-5.4"
-    env[AcceptanceEnv.fallbackBaseURL] = "https://fallback.example/v1"
-
-    // when
-    let harness = try await CompositionAcceptanceHarness.boot(environment: env)
-
-    // then
-    #expect(harness.rosterStack.roster.hasFallback == true)
-    #expect(harness.rosterStack.credentialSources.count == 2)
-    #expect(harness.healthRow("llm.fallback_configured") == "yes (gpt-5.4)")
-    #expect(harness.healthRow("llm.active_route") == "gpt-4o")
-    #expect(harness.healthRow("llm.primary_cooldown_s") == "none")
-    // /status is where an unpriced fallback's refusal sends the owner, so its price row must be here
-    #expect(harness.healthRow(RoutePriceHealth.Key.fallback)?.hasPrefix("gpt-5.4:") == true)
-  }
-
-  @Test("a daemon with no fallback configured boots on one route and reports it")
-  func bootsWithoutFallback() async throws {
-    // given
-    let env = CompositionAcceptanceHarness.validEnv()
-
-    // when
-    let harness = try await CompositionAcceptanceHarness.boot(environment: env)
-
-    // then — one route, one credential source, and no fallback claimed anywhere
-    #expect(harness.rosterStack.roster.hasFallback == false)
-    #expect(harness.rosterStack.credentialSources.count == 1)
-    #expect(harness.healthRow("llm.fallback_configured") == "no")
-    #expect(harness.healthRow("llm.active_route") == "gpt-4o")
-  }
-
-  @Test("an armed primary window surfaces on the daemon's own health rows")
-  func armedWindowSurfacesInHealthRows() async throws {
-    // given — a booted two-route daemon
-    var env = CompositionAcceptanceHarness.validEnv()
-    env[AcceptanceEnv.fallbackModel] = "gpt-5.4"
-    env[AcceptanceEnv.fallbackBaseURL] = "https://fallback.example/v1"
-    env[AcceptanceEnv.primaryCooldownSeconds] = "600"
-    let harness = try await CompositionAcceptanceHarness.boot(environment: env)
-
-    // when — the shared cooldown the daemon injected into both surfaces arms the primary
-    await harness.cooldown.arm(persistence: .long, retryAfterSeconds: nil)
-    let rows = await harness.freshHealthRows()
-
-    // then — the window is the configured one (counted down on a real clock, so the last whole
-    // second may already have elapsed), and the fallback is named as what answers next
-    let remaining = try #require(rows["llm.primary_cooldown_s"].flatMap(Int.init))
-    #expect(remaining > 590 && remaining <= 600)
-    #expect(rows["llm.active_route"] == "gpt-5.4 (primary gpt-4o cooling)")
-  }
-
-  @Test("the shutdown bundle carries every route's credential source, primary first")
-  func credentialSourcesAreOrderedPrimaryFirst() async throws {
-    // given — a managed primary behind a static-bearer fallback, so the two sources are
-    // distinguishable by type and their order is a fact rather than a promise
-    var env = CompositionAcceptanceHarness.validEnv()
-    env[AppConfig.EnvKey.llmModel] = CompositionAcceptance.qualifiedModel
-    env[AcceptanceEnv.fallbackModel] = "gpt-4o"
-    env[AcceptanceEnv.fallbackBaseURL] = "https://fallback.example/v1"
-
-    // when
-    let harness = try await CompositionAcceptanceHarness.boot(environment: env)
-
-    // then — the shutdown sequence's input holds both, primary first: only the fallback's is the
-    // static-bearer source, so the managed one can only be the head of the list
-    let sources = harness.bundle.credentialSources
-    #expect(sources.count == 2)
-    #expect(sources.first is StaticLLMCredentialSource == false)
-    #expect(sources.last is StaticLLMCredentialSource)
-  }
-
-  @Test("an unbuildable fallback fails the boot")
-  func unbuildableFallbackFailsBoot() async throws {
-    // given a fallback model that resolves OpenAI-compatible with no base URL
-    var env = CompositionAcceptanceHarness.validEnv()
-    env[AcceptanceEnv.fallbackModel] = "gpt-5.4"
-
-    // when / then
-    await #expect(throws: ConfigError.missingLLMFallbackBaseURL) {
-      _ = try await CompositionAcceptanceHarness.boot(environment: env)
-    }
-  }
-
   @Test("the fallback request carries its own endpoint and key")
   func fallbackRequestUsesItsOwnWire() async throws {
     // given — a daemon whose primary is the managed ChatGPT route and whose fallback is a

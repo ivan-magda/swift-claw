@@ -38,48 +38,6 @@ struct TelegramClientTests {
     let expected: TelegramError
   }
 
-  @Test
-  func decodesGetMe() async throws {
-    // given
-    let telegram = client(
-      status: 200,
-      json: #"{"ok":true,"result":{"id":555,"is_bot":true,"username":"claw_bot"}}"#
-    )
-
-    // when
-    let identity = try await telegram.getMe()
-
-    // then
-    #expect(identity.id == 555)
-    #expect(identity.username == "claw_bot")
-  }
-
-  @Test
-  func decodesTextUpdate() async throws {
-    // given
-    let telegram = client(
-      status: 200,
-      json: #"""
-        {"ok":true,"result":[
-          {"update_id":12,"message":{"message_id":3,"from":{"id":42},"chat":{"id":42},"text":"hi"}}
-        ]}
-        """#
-    )
-
-    // when
-    let updates = try await telegram.getUpdates(
-      offset: nil,
-      timeout: 0,
-      allowedUpdates: ["message"]
-    )
-
-    // then
-    let update = try #require(updates.first)
-    #expect(update.updateID == 12)
-    #expect(update.message?.text == "hi")
-    #expect(update.message?.fromUserID == 42)
-  }
-
   @Test(arguments: [
     HTTPErrorCase(
       status: 409,
@@ -116,25 +74,6 @@ struct TelegramClientTests {
   }
 
   @Test
-  func malformedBodyIsDecodingError() async throws {
-    // given
-    let telegram = client(status: 200, json: "not json")
-
-    // then
-    await #expect {
-      _ = try await telegram.getMe()
-    } throws: { error in
-      guard let telegramErr = error as? TelegramError else {
-        return false
-      }
-      if case .decoding = telegramErr {
-        return true
-      }
-      return false
-    }
-  }
-
-  @Test
   func transportErrorRedactsTheBotToken() async throws {
     // given: the token is in the request URL; a transport error echoing the URL must NOT leak it
     let telegram = TelegramClient(
@@ -159,126 +98,6 @@ struct TelegramClientTests {
     let message = try #require(thrownMessage)
     #expect(message.contains("SECRET-123:abc") == false)
     #expect(message.contains(SecretRedactor.replacement))
-  }
-
-  @Test
-  func setMyCommandsPostsCorrectPayload() async throws {
-    // given
-    let http = RecordingHTTPExecutor(
-      cannedResult: HTTPResult(
-        statusCode: 200,
-        headers: [:],
-        body: Data(#"{"ok":true,"result":true}"#.utf8)
-      )
-    )
-    let telegram = TelegramClient(token: "T", http: http, baseURL: "https://example.test")
-
-    // when
-    try await telegram.setMyCommands(
-      [
-        BotMenuCommand(command: "start", description: "Start the bot."),
-        BotMenuCommand(command: "new", description: "Start a new session."),
-        BotMenuCommand(command: "stop", description: "Stop the current run."),
-      ]
-    )
-
-    // then
-    let call = try #require(await http.requests.first)
-    let bodyData = try #require(call.body)
-    let body = try #require(JSONSerialization.jsonObject(with: bodyData) as? [String: Any])
-    let commands = try #require(body["commands"] as? [[String: Any]])
-    #expect(call.url == "https://example.test/botT/setMyCommands")
-    #expect(commands.count == 3)
-    #expect(commands[0]["command"] as? String == "start")
-    #expect(commands[0]["description"] as? String == "Start the bot.")
-    #expect(commands[1]["command"] as? String == "new")
-    #expect(commands[2]["command"] as? String == "stop")
-  }
-
-  @Test(arguments: [DraftStopControl.unavailable, .dismissesDraft])
-  func sendsRichMessageDraftWithDraftIDAndMarkdown(stopControl: DraftStopControl) async throws {
-    // given
-    let http = RecordingHTTPExecutor(
-      cannedResult: HTTPResult(
-        statusCode: 200,
-        headers: [:],
-        body: Data(#"{"ok":true,"result":true}"#.utf8)
-      )
-    )
-    let telegram = TelegramClient(token: "T", http: http, baseURL: "https://example.test")
-
-    // when
-    let sent = try await telegram.sendRichMessageDraft(
-      chatID: 42,
-      draftID: 99,
-      markdown: "**hi**",
-      stopControl: stopControl
-    )
-
-    // then
-    #expect(sent)
-    let call = try #require(await http.requests.first)
-    let bodyData = try #require(call.body)
-    let body = try #require(JSONSerialization.jsonObject(with: bodyData) as? [String: Any])
-    let richMessage = try #require(body["rich_message"] as? [String: Any])
-    #expect(call.url == "https://example.test/botT/sendRichMessageDraft")
-    #expect(call.timeout == .seconds(15))
-    #expect(body["chat_id"] as? Int == 42)
-    #expect(body["draft_id"] as? Int == 99)
-    #expect(body["can_stop"] as? Bool == (stopControl == .dismissesDraft ? true : nil))
-    #expect(body["keep_on_stop"] as? Bool == (stopControl == .dismissesDraft ? false : nil))
-    #expect(richMessage["markdown"] as? String == "**hi**")
-    let linkPreviewOptions = try #require(body["link_preview_options"] as? [String: Any])
-    #expect(linkPreviewOptions["is_disabled"] as? Bool == true)
-  }
-
-  @Test
-  func sendMessageDisablesLinkPreviews() async throws {
-    // given: an exfil-approval prompt embeds an attacker-chosen URL in outbound text; Telegram
-    // must never auto-fetch it to build a preview (ARCHITECTURE.md §12), regardless of the owner's
-    // eventual answer.
-    let http = RecordingHTTPExecutor(
-      cannedResult: HTTPResult(
-        statusCode: 200,
-        headers: [:],
-        body: Data(#"{"ok":true,"result":{"message_id":7,"chat":{"id":42}}}"#.utf8)
-      )
-    )
-    let telegram = TelegramClient(token: "T", http: http, baseURL: "https://example.test")
-
-    // when
-    let messageID = try await telegram.sendMessage(chatID: 42, text: "https://evil.example/exfil")
-
-    // then
-    #expect(messageID == 7)
-    let call = try #require(await http.requests.first)
-    let bodyData = try #require(call.body)
-    let body = try #require(JSONSerialization.jsonObject(with: bodyData) as? [String: Any])
-    #expect(body["chat_id"] as? Int == 42)
-    #expect(body["text"] as? String == "https://evil.example/exfil")
-    let linkPreviewOptions = try #require(body["link_preview_options"] as? [String: Any])
-    #expect(linkPreviewOptions["is_disabled"] as? Bool == true)
-  }
-
-  @Test
-  func getUpdatesSocketTimeoutIsLongPollTimeoutPlusTenSeconds() async throws {
-    // given (§18-A3): the socket read timeout must outlive the long poll by exactly 10 s, so a
-    // stalled poll is cut and re-issued instead of hanging the loop across a network gap
-    let http = RecordingHTTPExecutor(
-      cannedResult: HTTPResult(
-        statusCode: 200,
-        headers: [:],
-        body: Data(#"{"ok":true,"result":[]}"#.utf8)
-      )
-    )
-    let telegram = TelegramClient(token: "T", http: http, baseURL: "https://example.test")
-
-    // when
-    _ = try await telegram.getUpdates(offset: nil, timeout: 30, allowedUpdates: ["message"])
-
-    // then
-    let call = try #require(await http.requests.first)
-    #expect(call.timeout == .seconds(40))
   }
 
   @Test

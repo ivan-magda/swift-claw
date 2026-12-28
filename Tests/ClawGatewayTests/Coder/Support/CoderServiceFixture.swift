@@ -65,19 +65,6 @@ struct CoderServiceFixture: Sendable {
     try await service.submit(prepared, context: ownerContext)
   }
 
-  func submitAnotherApprovedOrigin(index: Int64 = 2) async -> Result<CoderJob, CoderError> {
-    do {
-      let prepared = Self.request(index: index)
-      let context = try Self.context(queue: queue, prepared: prepared, index: index)
-      return .success(try await service.submit(prepared, context: context))
-    } catch let error as CoderError {
-      return .failure(error)
-    } catch {
-      Issue.record(error)
-      return .failure(.unavailable("Fixture origin failed"))
-    }
-  }
-
   func reports() throws -> [OutboxRow] {
     try OutboxStoreGRDB(writer: queue).pendingOutbound().filter { row in
       row.approvalID == nil
@@ -266,17 +253,9 @@ actor CoderInspectionStub: CoderProcessInspecting {
   nonisolated let proceed = AsyncGate()
   var hold = false
 
-  func holdInspection() {
-    hold = true
-  }
-
   var observation: CoderRecoveryObservation
 
   init(observation: CoderRecoveryObservation) {
-    self.observation = observation
-  }
-
-  func set(_ observation: CoderRecoveryObservation) {
     self.observation = observation
   }
 

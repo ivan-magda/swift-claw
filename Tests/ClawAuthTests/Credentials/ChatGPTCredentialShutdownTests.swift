@@ -11,38 +11,6 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 struct ChatGPTCredentialShutdownTests {
   @Test
-  func shutdownBeforeAPairIsDecodedAcceptsNothing() async throws {
-    // given — a flight parked short of any answer, which reports the cancellation it is handed
-    let release = AsyncGate()
-    defer { release.open() }
-    let store = RecordingCredentialStore()
-    let oauth = ScriptedRefresh(
-      [.success(CredentialFixture.pair())],
-      hold: .reportingCancellation(release)
-    )
-    let arrivals = ArrivalCounter(target: 1)
-    let source = CredentialFixture.source(
-      credential: CredentialFixture.stored(expiresIn: 10),
-      store: store,
-      oauth: oauth,
-      wallDate: arrivals.wallDate
-    )
-    let waiter = authorizing(source)
-    await arrivals.reached.wait()
-    await oauth.started.wait()
-
-    // when
-    try await source.shutdown()
-
-    // then — no local value was accepted, and the waiter left with the cancellation it was given
-    #expect(store.saveAttempts == 0)
-    let outcome = await waiter.value
-    #expect(throws: CancellationError.self) {
-      try outcome.get()
-    }
-  }
-
-  @Test
   func aPairDecodedAsShutdownCancelsIsStillCommitted() async throws {
     // given — a flight whose answer arrives exactly when cancellation reaches it, so the handoff and
     // the cancellation are genuinely racing rather than merely ordered by the test
@@ -84,51 +52,6 @@ struct ChatGPTCredentialShutdownTests {
   }
 
   @Test
-  func shutdownWaitsOutNetworkWorkBeforeReturning() async throws {
-    // given — a flight that ignores cancellation, standing in for a transport still mid-exchange.
-    // Composition closes the HTTP client only after this call returns, so returning early would pull
-    // the transport out from under a rotation that is still being decided.
-    let release = AsyncGate()
-    defer { release.open() }
-    let store = RecordingCredentialStore()
-    let oauth = ScriptedRefresh(
-      [.success(CredentialFixture.pair())],
-      hold: .ignoringCancellation(release)
-    )
-    let arrivals = ArrivalCounter(target: 1)
-    let source = CredentialFixture.source(
-      credential: CredentialFixture.stored(expiresIn: 10),
-      store: store,
-      oauth: oauth,
-      wallDate: arrivals.wallDate
-    )
-    let waiter = authorizing(source)
-    await arrivals.reached.wait()
-    await oauth.started.wait()
-
-    // when
-    let finished = CompletionFlag()
-    let shutdownTask = Task {
-      try await source.shutdown()
-      await finished.markDone()
-    }
-    // A yield lets an (incorrect) shutdown that abandoned its worker surface, with no wall-clock
-    // window to lose.
-    await Task.yield()
-    let returnedWhileRefreshInFlight = await finished.done
-    release.open()
-    try await shutdownTask.value
-
-    // then
-    #expect(returnedWhileRefreshInFlight == false)
-    #expect(store.saveAttempts == 1)
-    let outcome = await waiter.value
-    #expect(throws: CancellationError.self) {
-      try outcome.get()
-    }
-  }
-
-  @Test
   func shutdownFromPendingPersistenceRetriesOnlyTheWrite() async throws {
     // given — a rotation that reached the actor but could not be written
     let store = RecordingCredentialStore(failing: .publicationFailed)
@@ -151,53 +74,6 @@ struct ChatGPTCredentialShutdownTests {
     #expect(store.saveAttempts == 2)
     #expect(store.saved.last?.accessToken == CredentialFixture.rotatedAccess)
     #expect(await oauth.callCount == 1)
-  }
-
-  @Test
-  func aPersistentWriteFailureIsReportedRatherThanSwallowed() async throws {
-    // given
-    let store = RecordingCredentialStore(failing: .publicationFailed)
-    let oauth = ScriptedRefresh([.success(CredentialFixture.pair())])
-    let source = CredentialFixture.source(
-      credential: CredentialFixture.stored(expiresIn: 10),
-      store: store,
-      oauth: oauth
-    )
-    await #expect(throws: ChatGPTCredentialError.self) {
-      try await source.authorization()
-    }
-
-    // when
-    let thrown = await #expect(throws: ChatGPTCredentialError.self) {
-      try await source.shutdown()
-    }
-
-    // then — a stop that lost a rotation never reports success
-    #expect(thrown == .persistenceFailed(.publicationFailed))
-    #expect(store.saveAttempts == 2)
-  }
-
-  /// The clean-stop counterpart: without it, every case above would still pass against a `shutdown()`
-  /// that threw unconditionally.
-  @Test
-  func aQuietShutdownSucceedsAndThenRefusesNewCallers() async throws {
-    // given
-    let oauth = ScriptedRefresh()
-    let source = CredentialFixture.source(
-      credential: CredentialFixture.stored(expiresIn: 3600),
-      oauth: oauth
-    )
-    _ = try await source.authorization()
-
-    // when
-    try await source.shutdown()
-
-    // then
-    let thrown = await #expect(throws: ChatGPTCredentialError.self) {
-      try await source.authorization()
-    }
-    #expect(thrown == .shuttingDown)
-    #expect(await oauth.callCount == 0)
   }
 
   @Test

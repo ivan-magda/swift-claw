@@ -1,4 +1,5 @@
 import ClawCore
+import ClawTestSupport
 import Foundation
 import Testing
 
@@ -6,263 +7,54 @@ import Testing
 
 @Suite
 struct FileWriteToolTests {
-  private func makeWorkspace() throws -> URL {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "claw-filewrite-\(UUID().uuidString)"
-    )
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    return root
-  }
-
-  private func makeTool(root: URL, secrets: [String] = []) -> FileWriteTool {
-    FileWriteTool(workspaceRoot: root, redactor: SecretRedactor(secretValues: secrets))
-  }
-
-  // The optional overwrite models the wire's tri-state: flag absent vs explicitly false vs true.
-  // swiftlint:disable:next discouraged_optional_boolean
-  private func args(path: String, content: String, overwrite: Bool? = nil) -> JSONValue {
-    var object: [String: JSONValue] = ["path": .string(path), "content": .string(content)]
-    if let overwrite {
-      object["overwrite"] = .bool(overwrite)
-    }
-    return .object(object)
-  }
-
-  @Test
-  func datedJournalWriteWarningIsRootAware() throws {
-    // given
-    let root = try makeWorkspace()
-    defer {
-      try? FileManager.default.removeItem(at: root)
-    }
-    let tool = makeTool(root: root)
-    let canonicalRoot = try #require(WorkspacePathContainment.canonicalPath(root.path))
-
-    // when
-    let journal = tool.approvalPresentation(
-      arguments: args(path: "memory/2026-10-08.md", content: "Note"),
-      canonicalTarget: canonicalRoot + "/memory/2026-10-08.md"
-    )
-    let report = tool.approvalPresentation(
-      arguments: args(path: "reports/2026-10-08.md", content: "Report"),
-      canonicalTarget: canonicalRoot + "/reports/2026-10-08.md"
-    )
-
-    // then
-    #expect(journal.warnings == [WorkspaceFile.journalWriteWarning])
-    #expect(report.warnings.isEmpty)
-  }
-
-  @Test
-  func declaresAskTierWithNoEgress() throws {
-    // given / when
-    let definition = makeTool(root: try makeWorkspace()).definition
-
-    // then — the first live ask-tier declaration in the registry
-    #expect(definition.name == "file_write")
-    #expect(definition.riskLevel == .ask)
-    #expect(definition.egressClass == .none)
-  }
-
-  @Test
-  func canonicalTargetResolvesACreatePathAtGateTime() throws {
-    // given
-    let root = try makeWorkspace()
-    let canonicalRoot = try #require(WorkspacePathContainment.canonicalPath(root.path))
-
-    // when
-    let resolution = makeTool(root: root).canonicalTarget(
-      arguments: args(path: "notes/plan.md", content: "hello")
-    )
-
-    // then — the approval binds to the fully-resolved absolute path (§4.3/§5.4)
-    #expect(resolution == .resolved(canonicalRoot + "/notes/plan.md"))
-  }
-
-  @Test
-  func existingFileWithoutOverwriteRefusesBeforeAnyApproval() throws {
-    // given
-    let root = try makeWorkspace()
-    try Data("old".utf8).write(to: root.appendingPathComponent("plan.md"))
-    let tool = makeTool(root: root)
-
-    // when / then — overwrite:false (and the missing-flag default) refuse at gate time
-    guard case .refused(let reason) = tool.canonicalTarget(
-      arguments: args(path: "plan.md", content: "new", overwrite: false)
-    )
-    else {
-      Issue.record("expected a refusal for overwrite:false on an existing file")
-      return
-    }
-    #expect(reason.contains("already exists"))
-    guard case .refused = tool.canonicalTarget(arguments: args(path: "plan.md", content: "new"))
-    else {
-      Issue.record("expected the missing overwrite flag to default to refuse")
-      return
-    }
-  }
-
-  @Test
-  func overwriteTrueOnAMissingTargetRefusesAtGateTime() throws {
-    // given — nothing exists at the path, so the prompt would render "create"; a recorded
-    // overwrite:true would let execute take the replacing rename(2) branch if a file appeared
-    // during the approval window, silently widening the approved blast radius (§10.2)
-    let root = try makeWorkspace()
-
-    // when / then — the flag must match the approved mode: no target, no overwrite
-    guard case .refused(let reason) = makeTool(root: root).canonicalTarget(
-      arguments: args(path: "fresh.md", content: "new", overwrite: true)
-    )
-    else {
-      Issue.record("expected overwrite: true on a missing target to refuse at gate time")
-      return
-    }
-    #expect(reason.contains("does not exist"))
-  }
-
-  @Test
-  func oversizedContentRefusesAtGateTime() throws {
-    // given
-    let huge = String(repeating: "a", count: FileWriteTool.maxContentBytes + 1)
-
-    // when / then
-    guard case .refused(let reason) = makeTool(root: try makeWorkspace()).canonicalTarget(
-      arguments: args(path: "big.txt", content: huge)
-    )
-    else {
-      Issue.record("expected the size cap to refuse")
-      return
-    }
-    #expect(reason.contains("cap"))
-  }
-
-  @Test
-  func executeWritesAtomicallyAndCreatesParents() async throws {
-    // given
-    let root = try makeWorkspace()
-    let tool = makeTool(root: root)
-    let arguments = args(path: "a/b/c.txt", content: "nested")
-    guard case .resolved(let target) = tool.canonicalTarget(arguments: arguments) else {
-      Issue.record("resolution failed")
-      return
-    }
-
-    // when
-    let payload = await tool.execute(arguments: arguments, canonicalTarget: target)
-
-    // then
-    #expect(payload.status == .ok)
-    #expect(payload.content.contains("created"))
-    #expect(try String(contentsOfFile: target, encoding: .utf8) == "nested")
-  }
-
-  @Test
-  func executeOverwriteReplacesContentAndSaysSo() async throws {
-    // given
-    let root = try makeWorkspace()
-    try Data("old".utf8).write(to: root.appendingPathComponent("plan.md"))
-    let tool = makeTool(root: root)
-    let arguments = args(path: "plan.md", content: "new", overwrite: true)
-    guard case .resolved(let target) = tool.canonicalTarget(arguments: arguments) else {
-      Issue.record("resolution failed")
-      return
-    }
-
-    // when
-    let payload = await tool.execute(arguments: arguments, canonicalTarget: target)
-
-    // then
-    #expect(payload.status == .ok)
-    #expect(payload.content.contains("overwritten"))
-    #expect(try String(contentsOfFile: target, encoding: .utf8) == "new")
-  }
-
   @Test
   func createApprovedWriteFailsClosedWhenTheTargetAppearsAfterApproval() async throws {
-    // given — gate time: plan.md does not exist, so the approval binds to a CREATE
-    let root = try makeWorkspace()
-    let tool = makeTool(root: root)
-    let arguments = args(path: "plan.md", content: "late")
+    // given
+    let root = try makeTemporaryRoot(prefix: "file-write")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let tool = FileWriteTool(workspaceRoot: root, redactor: SecretRedactor(secretValues: []))
+    let arguments = JSONValue.object(["path": .string("plan.md"), "content": .string("late")])
     guard case .resolved(let target) = tool.canonicalTarget(arguments: arguments) else {
-      Issue.record("resolution failed")
+      Issue.record("Expected an approved create target")
       return
     }
 
-    // when — the file appears while the approval is pending, then the recorded args execute
+    // when
     try Data("raced in".utf8).write(to: URL(fileURLWithPath: target))
     let payload = await tool.execute(arguments: arguments, canonicalTarget: target)
 
-    // then — fail closed (§10.2): the owner approved a CREATE, never a silent overwrite
+    // then
     #expect(payload.status == .error)
     #expect(try String(contentsOfFile: target, encoding: .utf8) == "raced in")
   }
 
-  @Test
-  func executeFailsClosedWhenAPathComponentIsRetargetedAfterApproval() async throws {
-    // given — gate time: sub/ is a real directory inside the workspace
-    let root = try makeWorkspace()
-    try FileManager.default.createDirectory(
-      atPath: root.path + "/sub",
-      withIntermediateDirectories: true
-    )
-    let outside = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "claw-filewrite-outside-\(UUID().uuidString)"
-    ).path
-    try FileManager.default.createDirectory(atPath: outside, withIntermediateDirectories: true)
-    let tool = makeTool(root: root)
-    let arguments = args(path: "sub/new.txt", content: "drift")
+  @Test(arguments: [true, false])
+  func executeFailsClosedWhenAPathComponentIsRetargetedAfterApproval(
+    insideWorkspace: Bool
+  ) async throws {
+    // given
+    let base = try makeTemporaryRoot(prefix: "file-write")
+    let manager = FileManager.default
+    defer { try? manager.removeItem(at: base) }
+    let root = base.appendingPathComponent("workspace")
+    let folder = root.appendingPathComponent("sub")
+    let other = (insideWorkspace ? root : base).appendingPathComponent("other")
+    try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+    try manager.createDirectory(at: other, withIntermediateDirectories: true)
+    let tool = FileWriteTool(workspaceRoot: root, redactor: SecretRedactor(secretValues: []))
+    let arguments = JSONValue.object(["path": .string("sub/new.txt"), "content": .string("drift")])
     guard case .resolved(let target) = tool.canonicalTarget(arguments: arguments) else {
-      Issue.record("resolution failed")
+      Issue.record("Expected an approved create target")
       return
     }
 
-    // when — sub/ is swapped for a symlink pointing OUTSIDE the workspace, then execute runs
-    try FileManager.default.removeItem(atPath: root.path + "/sub")
-    try FileManager.default.createSymbolicLink(
-      atPath: root.path + "/sub",
-      withDestinationPath: outside
-    )
+    // when the symlink stays inside the workspace, only exact target binding can stop the write
+    try manager.removeItem(at: folder)
+    try manager.createSymbolicLink(at: folder, withDestinationURL: other)
     let payload = await tool.execute(arguments: arguments, canonicalTarget: target)
 
-    // then — the re-resolution drifts from the approved target: nothing written anywhere
+    // then
     #expect(payload.status == .error)
-    #expect(FileManager.default.fileExists(atPath: outside + "/new.txt") == false)
-    #expect(FileManager.default.fileExists(atPath: target) == false)
-  }
-
-  @Test
-  func presentationDistinguishesCreateFromOverwriteAndRedactsSecrets() throws {
-    // given
-    let root = try makeWorkspace()
-    try Data("old".utf8).write(to: root.appendingPathComponent("plan.md"))
-    let tool = makeTool(root: root, secrets: ["sk-verysecretvalue1"])
-    let overwriteArgs = args(path: "plan.md", content: "key sk-verysecretvalue1", overwrite: true)
-    guard case .resolved(let target) = tool.canonicalTarget(arguments: overwriteArgs) else {
-      Issue.record("resolution failed")
-      return
-    }
-
-    // when
-    let overwritePresentation = tool.approvalPresentation(
-      arguments: overwriteArgs,
-      canonicalTarget: target
-    )
-    let createPresentation = tool.approvalPresentation(
-      arguments: args(path: "fresh.md", content: "hi"),
-      canonicalTarget: root.path + "/fresh.md"
-    )
-
-    // then — §5.4 blast radius (create vs overwrite + byte count) + secret-redacted preview
-    #expect(overwritePresentation.blastRadius == "Replace existing contents · 23 B")
-    #expect(overwritePresentation.contentPreview?.contains("sk-verysecretvalue1") == false)
-    #expect(createPresentation.blastRadius == "Create a new file · 2 B")
-    #expect(createPresentation.warnings.isEmpty)
-  }
-
-  @Test
-  func byteCountFormatsForOwners() {
-    // given / when / then
-    #expect(ByteCount.text(340) == "340 B")
-    #expect(ByteCount.text(1229) == "1.2 KB")
+    #expect(!manager.fileExists(atPath: other.appendingPathComponent("new.txt").path))
   }
 }

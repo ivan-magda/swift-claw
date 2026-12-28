@@ -5,13 +5,7 @@ import Foundation
 
 @testable import ClawAuth
 
-/// The auth acceptance world: one login's collaborators over a real, disposable state root, wired to
-/// the *real* device-authorization, OAuth-exchange, and catalog clients driven over **scripted HTTP**
-/// and a **manual clock** — the higher-fidelity bar than the workflow suites, which inject scripted
-/// seams. Real crypto (`RuntimeSecretPreparer`, `EncryptedLLMCredentialStore`) and a real instance
-/// lock stay in the loop; only the network boundary and the pacing clock are scripted. Reuses the
-/// module-scoped doubles from `AuthWorld` (`RealRuntimeSecrets`, `ObservedCredentialStore`,
-/// `RecordingTerminal`, `AuthEffectLog`) so the two suites cannot drift.
+/// A temporary state root with real sealing and scripted locking, HTTP and time.
 struct AuthAcceptanceWorld: Sendable {
   let root: URL
   let log = AuthEffectLog()
@@ -84,20 +78,6 @@ struct AuthAcceptanceWorld: Sendable {
       terminal: terminal,
       profileID: {
         identity
-      }
-    )
-  }
-
-  func statusWorkflow() -> AuthStatusWorkflow {
-    AuthStatusWorkflow(
-      bootstrap: AuthBootstrap(
-        stateRoot: root,
-        configuredModel: configuredModel,
-        configuredReasoningEffort: nil
-      ),
-      makeCredentialStore: makeCredentialStore,
-      wallDate: {
-        AcceptanceAuthFixture.wallNow
       }
     )
   }

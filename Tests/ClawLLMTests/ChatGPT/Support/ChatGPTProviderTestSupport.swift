@@ -96,27 +96,10 @@ enum ChatGPTProviderTestSupport {
     }
   }
 
-  /// The last `finished` response in a run of parser events, if the stream reached a terminal.
-  static func finished(_ events: [StreamEvent]) -> ChatResponse? {
-    events.compactMap { event -> ChatResponse? in
-      guard case .finished(let response) = event else {
-        return nil
-      }
-      return response
-    }.last
-  }
-
   static let plainRequest = ChatRequest(
     model: "gpt-5",
     messages: [ChatMessage(role: .user, content: "hello")],
     maxOutputTokens: 256
-  )
-
-  static let sessionedRequest = ChatRequest(
-    model: "gpt-5",
-    messages: [ChatMessage(role: .user, content: "hello")],
-    maxOutputTokens: 256,
-    sessionID: "sess-1"
   )
 
   static var defaultCredentials: ScriptedLLMCredentialSource {
@@ -194,75 +177,6 @@ enum ChatGPTProviderTestSupport {
       ]
     }
 
-    /// Visible text, reasoning replay material, and a tool call — everything a terminal reply carries,
-    /// so parity is asserted across every field rather than just the visible content.
-    static func richSuccess() -> [Data] {
-      [
-        event(
-          #"""
-          {"type":"response.output_item.added","output_index":0,\#
-          "item":{"type":"message","role":"assistant","status":"in_progress"}}
-          """#
-        ),
-        event(#"{"type":"response.output_text.delta","output_index":0,"delta":"Hello"}"#),
-        event(
-          #"""
-          {"type":"response.output_item.done","output_index":0,\#
-          "item":{"type":"message","role":"assistant","status":"completed",\#
-          "content":[{"type":"output_text","text":"Hello"}]}}
-          """#
-        ),
-        event(
-          #"""
-          {"type":"response.output_item.added","output_index":1,\#
-          "item":{"id":"rs_1","type":"reasoning","encrypted_content":"ENC"}}
-          """#
-        ),
-        event(
-          #"""
-          {"type":"response.output_item.done","output_index":1,\#
-          "item":{"id":"rs_1","type":"reasoning","encrypted_content":"ENC"}}
-          """#
-        ),
-        event(
-          #"""
-          {"type":"response.output_item.added","output_index":2,\#
-          "item":{"id":"fc_1","type":"function_call","call_id":"call_a","name":"clock"}}
-          """#
-        ),
-        event(
-          #"""
-          {"type":"response.output_item.done","output_index":2,\#
-          "item":{"id":"fc_1","type":"function_call",\#
-          "call_id":"call_a","name":"clock","arguments":"{}"}}
-          """#
-        ),
-        completedTerminal(),
-      ]
-    }
-
-    /// A late visible delta arriving after its item has already been declared done.
-    static func deltaAfterDone() -> [Data] {
-      [
-        event(
-          #"""
-          {"type":"response.output_item.added","output_index":0,\#
-          "item":{"type":"message","role":"assistant","status":"in_progress"}}
-          """#
-        ),
-        event(#"{"type":"response.output_text.delta","output_index":0,"delta":"Hello"}"#),
-        event(
-          #"""
-          {"type":"response.output_item.done","output_index":0,\#
-          "item":{"type":"message","role":"assistant","status":"completed",\#
-          "content":[{"type":"output_text","text":"Hello"}]}}
-          """#
-        ),
-        event(#"{"type":"response.output_text.delta","output_index":0,"delta":"EXTRA"}"#),
-        completedTerminal(),
-      ]
-    }
-
     /// Announces an item and emits a delta but never states an outcome, so a consumer that abandons
     /// the iterator mid-stream leaves a turn the model may already have begun.
     static func slowSuccess() -> [Data] {
@@ -284,21 +198,6 @@ enum ChatGPTProviderTestSupport {
           "\"code\":\"\($0)\","
         } ?? ""
       return [Data(#"{"error":{\#(codeField)"message":"\#(message)"}}"#.utf8)]
-    }
-
-    /// A stream that emits a visible delta and then an in-band error event carrying `code`, so a
-    /// mid-stream poisoning after real deltas can be exercised.
-    static func dataThenError(code: String) -> [Data] {
-      [
-        event(
-          #"""
-          {"type":"response.output_item.added","output_index":0,\#
-          "item":{"type":"message","role":"assistant","status":"in_progress"}}
-          """#
-        ),
-        event(#"{"type":"response.output_text.delta","output_index":0,"delta":"Hello"}"#),
-        event(#"{"type":"error","error":{"code":"\#(code)","message":"poisoned"}}"#),
-      ]
     }
 
     static func completedTerminal(model: String? = nil) -> Data {

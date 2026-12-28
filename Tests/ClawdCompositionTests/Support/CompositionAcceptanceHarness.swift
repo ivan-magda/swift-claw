@@ -228,12 +228,6 @@ actor CloseRecorder {
   }
 }
 
-/// Captures the one roster the assembler received, so a test reads the resolved routes without
-/// standing up a real daemon.
-final class StackBox: @unchecked Sendable {
-  var stack: RosterStack?
-}
-
 /// The runtime HTTP clients wired to real per-role `HTTPClient`s, each of which records its role on
 /// `recorder` as it closes — so a boot-failure test can prove every client was shut down, and in what
 /// order.
@@ -258,26 +252,14 @@ enum AcceptanceEnv {
   static let baseURL = "CLAW_LLM_BASE_URL"
   static let fallbackModel = "CLAW_LLM_FALLBACK_MODEL"
   static let fallbackBaseURL = "CLAW_LLM_FALLBACK_BASE_URL"
-  static let primaryCooldownSeconds = "CLAW_LLM_PRIMARY_COOLDOWN_SECONDS"
   static let voiceTranscription = "CLAW_VOICE_TRANSCRIPTION"
 }
 
-/// A daemon composed through the **production `RunComposition`**: the real config parse, the real
-/// roster factory, the real service graph. It captures the exact roster, cooldown, and builder the
-/// assembled daemon runs on, so a test reads what was wired rather than re-deriving it, and answers
-/// the health rows through the same reporter the daemon's `/doctor` replies with.
-///
-/// No socket is opened: the three runtime clients share the process-wide `HTTPClient.shared`
-/// (nothing is ever sent through them, and it needs no shutdown) and the bot identity is stubbed.
+/// Captures the builder, stores and cooldown used by the actual composition.
 struct CompositionAcceptanceHarness {
-  let config: AppConfig
   let stores: ClawStores
   let builder: DaemonBuilder
-  let rosterStack: RosterStack
   let cooldown: PrimaryRouteCooldown<ContinuousClock>
-  let bundle: DaemonRuntimeBundle
-  private let sandbox: DaemonBuilder.SandboxStack
-  private let rows: [String: String]
 
   /// A configuration that boots: a private state root, the current OpenAI-compatible route, and
   /// voice off so no test reaches for an on-device speech engine.
@@ -319,60 +301,16 @@ struct CompositionAcceptanceHarness {
       nil
     }
     composition.buildDaemon = { builder, rosterStack, cooldown in
-      capture.record(builder: builder, rosterStack: rosterStack, cooldown: cooldown)
+      capture.record(builder: builder, cooldown: cooldown)
       return try await RunComposition.assembleDaemon(builder, rosterStack, cooldown)
     }
 
-    let composed = try await composition.compose()
-    let builder = try capture.requireBuilder()
-    let sandbox = await builder.prepareSandbox()
-
+    _ = try await composition.compose()
     return CompositionAcceptanceHarness(
-      config: config,
       stores: stores,
-      builder: builder,
-      rosterStack: try capture.requireRosterStack(),
-      cooldown: try capture.requireCooldown(),
-      bundle: composed.bundle,
-      sandbox: sandbox,
-      rows: await Self.healthRows(builder: builder, sandbox: sandbox, capture: capture)
+      builder: try capture.requireBuilder(),
+      cooldown: try capture.requireCooldown()
     )
-  }
-
-  func healthRow(_ key: String) -> String? {
-    rows[key]
-  }
-
-  /// Re-reads the rows from the same reporter, so a test that changes live state (arming the shared
-  /// cooldown, say) sees what the daemon would report now rather than what it reported at boot.
-  func freshHealthRows() async -> [String: String] {
-    await Self.rowValues(
-      builder.makeDoctorReporter(sandbox: sandbox, cooldown: cooldown, mcpOutcomes: [])
-    )
-  }
-
-  private static func healthRows(
-    builder: DaemonBuilder,
-    sandbox: DaemonBuilder.SandboxStack,
-    capture: BootCapture
-  ) async -> [String: String] {
-    guard let cooldown = try? capture.requireCooldown() else {
-      return [:]
-    }
-    return await rowValues(
-      builder.makeDoctorReporter(sandbox: sandbox, cooldown: cooldown, mcpOutcomes: [])
-    )
-  }
-
-  private static func rowValues(_ reporter: DaemonDoctorReporter) async -> [String: String] {
-    let report = await reporter.report()
-    return Dictionary(
-      report.checks.map { check in
-        (check.key, check.value)
-      }
-    ) { first, _ in
-      first
-    }
   }
 }
 
@@ -385,18 +323,15 @@ struct BootNeverAssembled: Error {}
 final class BootCapture: @unchecked Sendable {
   private let lock = NSLock()
   private var builder: DaemonBuilder?
-  private var rosterStack: RosterStack?
   private var cooldown: PrimaryRouteCooldown<ContinuousClock>?
 
   func record(
     builder: DaemonBuilder,
-    rosterStack: RosterStack,
     cooldown: PrimaryRouteCooldown<ContinuousClock>
   ) {
     lock.lock()
     defer { lock.unlock() }
     self.builder = builder
-    self.rosterStack = rosterStack
     self.cooldown = cooldown
   }
 
@@ -407,15 +342,6 @@ final class BootCapture: @unchecked Sendable {
       throw BootNeverAssembled()
     }
     return builder
-  }
-
-  func requireRosterStack() throws -> RosterStack {
-    lock.lock()
-    defer { lock.unlock() }
-    guard let rosterStack else {
-      throw BootNeverAssembled()
-    }
-    return rosterStack
   }
 
   func requireCooldown() throws -> PrimaryRouteCooldown<ContinuousClock> {

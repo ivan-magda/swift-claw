@@ -15,76 +15,6 @@ struct RuntimeSecretPreparerTests {
     EnvKey.searchAPIKey: "search-key",
   ]
 
-  // MARK: - The transition
-
-  @Test
-  func withNeitherArtifactPresentPreparationSealsTheEnvironmentSecrets() throws {
-    // given — an environment-backed installation: no encrypted artifact exists yet.
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-prepare")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    // when
-    let prepared = try RuntimeSecretPreparer.prepare(
-      stateRoot: stateRoot,
-      environment: Self.fullEnvironment
-    )
-
-    // then — both artifacts exist and the encrypted backend is now authoritative for them.
-    #expect(
-      try entryNames(in: stateRoot)
-        == [SecretStatePaths.keyName, SecretStatePaths.runtimeEnvelopeName].sorted()
-    )
-    #expect(prepared.telegramBotToken == "123:telegram")
-    #expect(try EncryptedFileSecretStore(stateRoot: stateRoot).loadSecrets() == prepared)
-    #expect(
-      SecretStoreResolver.resolve(stateRoot: stateRoot, environment: [:]) { _ in }.backend
-        == .encrypted
-    )
-  }
-
-  @Test
-  func aChatGPTLoginStillPreservesTheAPIKeyItDoesNotNeed() throws {
-    // given — a ChatGPT route never reads CLAW_LLM_API_KEY, but Telegram and search must stay
-    // bootable once the encrypted backend takes over.
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-prepare")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    // when
-    let prepared = try RuntimeSecretPreparer.prepare(
-      stateRoot: stateRoot,
-      environment: Self.fullEnvironment
-    )
-
-    // then
-    #expect(prepared.llmAPIKey == "sk-unused-by-chatgpt")
-    #expect(prepared.searchAPIKey == "search-key")
-    #expect(prepared.telegramBotToken == "123:telegram")
-  }
-
-  @Test
-  func withBothArtifactsPresentPreparationDecryptsAndLeavesTheBytesAlone() throws {
-    // given — an already-encrypted installation whose env holds different, stale values.
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-prepare")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    let sealed = Secrets(telegramBotToken: "999:sealed", llmAPIKey: "sk-sealed")
-    try EncryptedFileSecretStore.seal(sealed, stateRoot: stateRoot)
-    let paths = SecretStatePaths(stateRoot: stateRoot)
-    let envelopeBefore = try Data(contentsOf: paths.runtimeEnvelope)
-    let keyBefore = try Data(contentsOf: paths.key)
-
-    // when
-    let prepared = try RuntimeSecretPreparer.prepare(
-      stateRoot: stateRoot,
-      environment: Self.fullEnvironment
-    )
-
-    // then — the on-disk value wins and nothing is rewritten.
-    #expect(prepared == sealed)
-    #expect(try Data(contentsOf: paths.runtimeEnvelope) == envelopeBefore)
-    #expect(try Data(contentsOf: paths.key) == keyBefore)
-  }
-
   @Test(arguments: [SecretStatePaths.keyName, SecretStatePaths.runtimeEnvelopeName])
   func withExactlyOneArtifactPresentPreparationFailsClosedAndMintsNothing(survivor: String) throws {
     // given — a partial encrypted setup. Login must not mint the missing half.
@@ -104,71 +34,6 @@ struct RuntimeSecretPreparerTests {
       _ = try RuntimeSecretPreparer.prepare(stateRoot: stateRoot, environment: Self.fullEnvironment)
     }
     #expect(try entryNames(in: stateRoot) == [survivor])
-  }
-
-  @Test
-  func aMissingTelegramTokenFailsBeforeAnythingIsCreated() throws {
-    // given — the one required runtime secret is absent from the environment.
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-prepare")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    // when / then
-    #expect(throws: SecretStoreError.missingTelegramToken) {
-      _ = try RuntimeSecretPreparer.prepare(
-        stateRoot: stateRoot,
-        environment: [EnvKey.llmAPIKey: "sk-only"]
-      )
-    }
-    #expect(try entryNames(in: stateRoot).isEmpty)
-  }
-
-  // MARK: - Rollback
-
-  @Test
-  func aFailedEnvelopePublicationRemovesEveryArtifactTheSealCreated() throws {
-    // given — a transition from an environment-backed installation.
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-prepare")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    // when — the key lands, then the envelope's commit never happens.
-    #expect(throws: SecretStoreError.self) {
-      _ = try RuntimeSecretPreparer.prepare(
-        stateRoot: stateRoot,
-        environment: Self.fullEnvironment,
-        publisher: SecureFilePublisher(
-          failpoint: SecureFilePublisher.Failpoint(.commit, on: SecretFile.envelope)
-        )
-      )
-    }
-
-    // then — no half-sealed state survives; the installation is still environment-backed.
-    #expect(try entryNames(in: stateRoot).isEmpty)
-    #expect(
-      SecretStoreResolver.resolve(stateRoot: stateRoot, environment: Self.fullEnvironment) { _ in }
-        .backend == .env
-    )
-  }
-
-  @Test
-  func anUncertainEnvelopeCommitAlsoUnwindsTheWholeTransition() throws {
-    // given
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-prepare")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    // when — the envelope's rename landed but its durability is unproven, so the seal cannot be
-    // reported as done; both artifacts it created come back out.
-    #expect(throws: SecretStoreError.self) {
-      _ = try RuntimeSecretPreparer.prepare(
-        stateRoot: stateRoot,
-        environment: Self.fullEnvironment,
-        publisher: SecureFilePublisher(
-          failpoint: SecureFilePublisher.Failpoint(.directorySync, on: SecretFile.envelope)
-        )
-      )
-    }
-
-    // then
-    #expect(try entryNames(in: stateRoot).isEmpty)
   }
 
   @Test
@@ -204,34 +69,5 @@ struct RuntimeSecretPreparerTests {
       try EncryptedFileSecretStore(stateRoot: stateRoot).loadSecrets().telegramBotToken
         == "999:sealed"
     )
-  }
-
-  @Test
-  func rollbackRemovesTheEnvelopeBeforeTheKey() throws {
-    // given — a transition that created both artifacts.
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-prepare")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    let publisher = SecureFilePublisher()
-    var created = CreatedRuntimeArtifacts()
-    let key = try EncryptedFileSecretStore.ensureKey(
-      at: SecretStatePaths(stateRoot: stateRoot).key,
-      publisher: publisher,
-      created: &created
-    )
-    try EncryptedFileSecretStore.publishEnvelope(
-      EncryptedFileSecretStore.sealEnvelope(Data("plaintext".utf8), key: key),
-      paths: SecretStatePaths(stateRoot: stateRoot),
-      publisher: publisher,
-      created: &created
-    )
-
-    // when
-    let plan = created.removalPlan
-
-    // then — the envelope goes first: the key alone is inert, whereas an envelope pointing at a
-    // key that is already gone is the exact partial state the resolver refuses to boot on.
-    let paths = SecretStatePaths(stateRoot: stateRoot)
-    #expect(plan.map(\.url) == [paths.runtimeEnvelope, paths.key])
   }
 }

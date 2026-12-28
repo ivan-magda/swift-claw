@@ -20,16 +20,6 @@ func writeFile(atRelativePath relativePath: String, content: String, under root:
   try content.write(to: fileURL, atomically: true, encoding: .utf8)
 }
 
-/// Writes raw bytes at `relativePath` under `root` (used to create an invalid-UTF-8 file).
-func writeRawFile(atRelativePath relativePath: String, bytes: [UInt8], under root: URL) throws {
-  let fileURL = root.appendingPathComponent(relativePath)
-  try FileManager.default.createDirectory(
-    at: fileURL.deletingLastPathComponent(),
-    withIntermediateDirectories: true
-  )
-  try Data(bytes).write(to: fileURL)
-}
-
 /// Writes `skills/<name>/SKILL.md` under `root`, creating intermediate directories.
 func writeSkill(named name: String, manifest: String, under root: URL) throws {
   try writeFile(atRelativePath: "skills/\(name)/SKILL.md", content: manifest, under: root)

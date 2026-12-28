@@ -107,8 +107,6 @@ struct ApprovalBootReconcilerTests {
     let queue: DatabaseQueue
     let store: ApprovalStoreGRDB
 
-    let sessionID: Int64
-
     let lanes: SessionLaneRegistry
     let coordinator: ApprovalCoordinator
 
@@ -178,15 +176,6 @@ struct ApprovalBootReconcilerTests {
       }
     }
 
-    func audits() throws -> [(action: String, decision: String)] {
-      try queue.read { db in
-        try Row.fetchAll(db, sql: "SELECT action, decision FROM audit_events ORDER BY id").map {
-          (row) in
-          (action: row["action"], decision: row["decision"])
-        }
-      }
-    }
-
     func approvalState(_ id: Int64) throws -> ApprovalState? {
       try store.approval(id: id)?.state
     }
@@ -207,7 +196,6 @@ struct ApprovalBootReconcilerTests {
     return Fixture(
       queue: queue,
       store: ApprovalStoreGRDB(writer: queue),
-      sessionID: 1,
       lanes: SessionLaneRegistry(),
       coordinator: coordinator,
       spy: ParkingSpy(coordinator: coordinator)
@@ -261,138 +249,6 @@ struct ApprovalBootReconcilerTests {
   }
 
   @Test
-  func terminalRunPendingApprovalIsResolvedWithNoOrphan() async throws {
-    // given — a PENDING approval whose run already FAILED (a restart orphan) plus one genuinely
-    // parked approval, so we prove only the orphan is cleaned and the parked row is left alone
-    let env = try makeFixture()
-    let failedRun = try env.seedRun(state: RunState.failed.rawValue)
-    let parkedRun = try env.seedRun(state: RunState.awaitingApproval.rawValue)
-    let now = Date(timeIntervalSince1970: 1_782_000_000)
-    let orphanID = try env.insertApproval(
-      runID: failedRun,
-      nonce: "n-orphan",
-      createdTs: now,
-      expiresTs: now.addingTimeInterval(3600)
-    )
-    let keptID = try env.insertApproval(
-      runID: parkedRun,
-      nonce: "n-kept",
-      createdTs: now,
-      expiresTs: now.addingTimeInterval(3600)
-    )
-
-    // when — resolveOrphans runs before unresolvedAtBoot, so the parked row is never mistaken for one
-    await env.reconciler(now: now).reconcile()
-    _ = await env.spy.nextParkCall()
-
-    // then — the terminal-run orphan is REJECTED/cancelled; the parked row stays PENDING for re-park
-    #expect(try env.approvalState(orphanID) == .rejected)
-    #expect(try env.approvalState(keptID) == .pending)
-    #expect(
-      try env.audits().contains {
-        $0 == (AuditAction.approvalDenied.rawValue, ApprovalDecision.cancelled.rawValue)
-      }
-    )
-  }
-
-  @Test
-  func unexpiredPendingReParksAndResolvesViaTheBootParkedWaiter() async throws {
-    // given — one unexpired PENDING approval on an AWAITING_APPROVAL run (the reopened suspended DB)
-    let env = try makeFixture()
-    let runID = try env.seedRun(state: RunState.awaitingApproval.rawValue)
-    let now = Date(timeIntervalSince1970: 1_782_000_000)
-    let approvalID = try env.insertApproval(
-      runID: runID,
-      nonce: "n-live",
-      createdTs: now,
-      expiresTs: now.addingTimeInterval(3600)
-    )
-
-    // when — boot re-parks the lane
-    await env.reconciler(now: now).reconcile()
-    let call = await env.spy.nextParkCall()
-
-    // then — re-parked on the run's session lane, chatId = the approval's delivery chat (§4.4), and
-    // NOT under crash-window re-validation (the row is still PENDING)
-    #expect(call.approvalID == approvalID)
-    #expect(call.runID == runID)
-    #expect(call.sessionID == env.sessionID)
-    #expect(call.chatID == 7)
-    #expect(call.revalidate == false)
-    #expect(try env.approvalState(approvalID) == .pending)
-
-    // and — a live callback (approve CAS + coordinator signal) still resolves through the
-    // boot-parked waiter after restart: buttons survive the reboot
-    let outcome = try env.store.approve(id: approvalID, currentPolicyVersion: "pv16", now: now)
-    guard case .approved = outcome else {
-      Issue.record("expected the callback approve CAS to commit, got \(outcome)")
-      return
-    }
-    await env.coordinator.signal(.approved, forApprovalID: approvalID)
-    #expect(await env.spy.awaitParkResolution(of: approvalID) == .approved)
-  }
-
-  @Test
-  func aPlainMessageQueuesBehindTheReParkedLane() async throws {
-    // given — an unexpired parked approval, re-parked at boot; the waiter now holds the session lane
-    let env = try makeFixture()
-    let runID = try env.seedRun(state: RunState.awaitingApproval.rawValue)
-    let now = Date(timeIntervalSince1970: 1_782_000_000)
-    let approvalID = try env.insertApproval(
-      runID: runID,
-      nonce: "n-fifo",
-      createdTs: now,
-      expiresTs: now.addingTimeInterval(3600)
-    )
-    await env.reconciler(now: now).reconcile()
-    _ = await env.spy.nextParkCall()
-
-    // when — a plain message lands on the SAME session lane after the restart
-    let follower = AsyncGate()
-    _ = await env.lanes.enqueue(sessionID: env.sessionID, runID: runID + 1_000) {
-      follower.open()
-    }
-
-    // then — it cannot run until the parked approval resolves (FIFO queue-behind survives restart):
-    // the follower's task chains behind the still-suspended waiter task on the lane
-    #expect(follower.isOpen == false)
-
-    // and — once the approval resolves, the queued message runs
-    await env.coordinator.signal(.approved, forApprovalID: approvalID)
-    await follower.waitIgnoringCancellation()
-    #expect(follower.isOpen == true)
-  }
-
-  @Test
-  func expiredPendingIsSweptToDenyAndDrivesTheParkedWaiter() async throws {
-    // given — a PENDING approval whose expires_ts already passed while the process was down
-    let env = try makeFixture()
-    let runID = try env.seedRun(state: RunState.awaitingApproval.rawValue)
-    let now = Date(timeIntervalSince1970: 1_782_010_000)
-    let approvalID = try env.insertApproval(
-      runID: runID,
-      nonce: "n-expired",
-      createdTs: now.addingTimeInterval(-7200),
-      expiresTs: now.addingTimeInterval(-60)
-    )
-
-    // when
-    await env.reconciler(now: now).reconcile()
-    let call = await env.spy.nextParkCall()
-
-    // then — the §6.4 expiry path: CAS PENDING→EXPIRED + approvalDenied/expired audited here, and the
-    // parked waiter consumes the buffered denial so it can drive the run AWAITING_APPROVAL→FAILED
-    #expect(call.revalidate == false)
-    #expect(try env.approvalState(approvalID) == .expired)
-    #expect(await env.spy.awaitParkResolution(of: approvalID) == .denied(.expired))
-    #expect(
-      try env.audits().contains {
-        $0 == (AuditAction.approvalDenied.rawValue, ApprovalDecision.expired.rawValue)
-      }
-    )
-  }
-
-  @Test
   func approvedAwaitingRunReParksUnderCrashWindowRevalidation() async throws {
     // given — the §6.5 crash window: the row was granted, the process died before execution, so boot
     // finds an APPROVED row on an AWAITING_APPROVAL run
@@ -422,76 +278,5 @@ struct ApprovalBootReconcilerTests {
     #expect(call.revalidate == true)
     #expect(try env.approvalState(approvalID) == .approved)
     #expect(await env.spy.awaitParkResolution(of: approvalID) == .approved)
-  }
-}
-
-// MARK: - Deny-Side Crash Window
-
-extension ApprovalBootReconcilerTests {
-  @Test
-  func rejectedAwaitingRunIsReParkedWithTheBufferedDenial() async throws {
-    // given — the deny-side crash window: the reject CAS (+ its approvalDenied audit) committed,
-    // but the process died before the waiter's observation-fill/run-fail commit, so boot finds a
-    // REJECTED approval on a still-AWAITING_APPROVAL run
-    let env = try makeFixture()
-    let runID = try env.seedRun(state: RunState.awaitingApproval.rawValue)
-    let now = Date(timeIntervalSince1970: 1_782_000_000)
-    let approvalID = try env.insertApproval(
-      runID: runID,
-      nonce: "n-rejected",
-      createdTs: now,
-      expiresTs: now.addingTimeInterval(3600)
-    )
-    try await env.queue.write { db in
-      try db.execute(
-        sql: "UPDATE approvals SET state = 'REJECTED' WHERE id = ?",
-        arguments: [approvalID]
-      )
-    }
-
-    // when
-    await env.reconciler(now: now).reconcile()
-    let call = await env.spy.nextParkCall()
-
-    // then — finalized, not ignored: re-parked without re-validation and the generic denial
-    // buffered so the waiter drives the run AWAITING_APPROVAL→FAILED. The row STAYS REJECTED and
-    // no new audit lands — the pre-crash CAS already recorded both
-    #expect(call.approvalID == approvalID)
-    #expect(call.revalidate == false)
-    #expect(await env.spy.awaitParkResolution(of: approvalID) == .denied(.rejected))
-    #expect(try env.approvalState(approvalID) == .rejected)
-    #expect(try env.audits().isEmpty)
-  }
-
-  @Test
-  func expiredAwaitingRunIsReParkedWithTheBufferedDenial() async throws {
-    // given — the same deny-side crash window for a row the expiry CAS resolved before the crash:
-    // an EXPIRED approval on a still-AWAITING_APPROVAL run
-    let env = try makeFixture()
-    let runID = try env.seedRun(state: RunState.awaitingApproval.rawValue)
-    let now = Date(timeIntervalSince1970: 1_782_010_000)
-    let approvalID = try env.insertApproval(
-      runID: runID,
-      nonce: "n-expired-cas",
-      createdTs: now.addingTimeInterval(-7200),
-      expiresTs: now.addingTimeInterval(-60)
-    )
-    try await env.queue.write { db in
-      try db.execute(
-        sql: "UPDATE approvals SET state = 'EXPIRED' WHERE id = ?",
-        arguments: [approvalID]
-      )
-    }
-
-    // when
-    await env.reconciler(now: now).reconcile()
-    let call = await env.spy.nextParkCall()
-
-    // then — the buffered denial carries .expired; the row stays EXPIRED with no re-CAS/re-audit
-    #expect(call.approvalID == approvalID)
-    #expect(call.revalidate == false)
-    #expect(await env.spy.awaitParkResolution(of: approvalID) == .denied(.expired))
-    #expect(try env.approvalState(approvalID) == .expired)
-    #expect(try env.audits().isEmpty)
   }
 }

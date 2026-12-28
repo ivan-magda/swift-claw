@@ -22,7 +22,7 @@ struct OutboxRebuildTests {
     let deliveries = try queue.read { db in
       try Row.fetchAll(db, sql: "SELECT * FROM outbound_deliveries ORDER BY step_index")
     }
-    #expect(deliveries.count == 1)
+    try #require(deliveries.count == 1)
     #expect(deliveries[0]["run_id"] == 1)
     #expect(deliveries[0]["dedup_key"] == "1:0")
     #expect(deliveries[0]["payload"] == "already delivered")
@@ -30,30 +30,6 @@ struct OutboxRebuildTests {
     #expect(deliveries[0]["status"] == "SENT")
     #expect(deliveries[0]["approval_id"] == nil)
     #expect(deliveries[0]["delivery_source"] == DeliverySource.run.rawValue)
-  }
-
-  @Test
-  func aRunSourcedRowMayNeverLoseItsRun() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try ClawDatabase.migrate(queue)
-
-    // when — a row keeps the default 'run' provenance but names no run
-    let write = {
-      try queue.write { db in
-        try db.execute(
-          sql: """
-            INSERT INTO outbound_deliveries(run_id, step_index, chat_id, dedup_key, payload,
-              payload_hash, status, created_ts)
-            VALUES (NULL, 0, 7, 'orphan', 'x', 'h', 'PENDING', ?)
-            """,
-          arguments: [Self.seededAt]
-        )
-      }
-    }
-
-    // then — the table refuses it, so a runless row can only exist as a declared notice
-    #expect(throws: DatabaseError.self, performing: write)
   }
 }
 

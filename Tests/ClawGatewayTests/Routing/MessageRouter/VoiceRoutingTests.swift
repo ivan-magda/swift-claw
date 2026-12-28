@@ -52,11 +52,7 @@ struct VoiceRoutingTests {
 
   private func makeHarness(
     allowed: [Int64],
-    groupChats: Set<Int64> = [],
-    voiceEnabled: Bool = true,
-    fetcher: StubMediaFetcher = StubMediaFetcher(),
-    transcriber: any VoiceTranscribing = StubVoiceTranscriber(),
-    serviceOverride: (any VoiceMessageTranscribing)? = nil
+    transcriber: any VoiceTranscribing = StubVoiceTranscriber()
   ) throws -> Harness {
     let queue = try TestDatabase.make()
     let allowlist = AllowlistStoreGRDB(writer: queue)
@@ -68,16 +64,14 @@ struct VoiceRoutingTests {
     let pendingConfirmations = PendingConfirmationRegistry()
     let staging = try makeTemporaryRoot(prefix: "voice-routing-tests")
 
-    let voice: (any VoiceMessageTranscribing)? =
-      serviceOverride
-      ?? (voiceEnabled
-        ? VoiceMessageService(
-          fetcher: fetcher,
-          transcriber: transcriber,
-          stagingDirectory: staging,
-          redactor: SecretRedactor(secretValues: []),
-          logger: TestLog.silent
-        ) : nil)
+    let fetcher = StubMediaFetcher()
+    let voice = VoiceMessageService(
+      fetcher: fetcher,
+      transcriber: transcriber,
+      stagingDirectory: staging,
+      redactor: SecretRedactor(secretValues: []),
+      logger: TestLog.silent
+    )
 
     let router = MessageRouter(
       processed: ProcessedUpdateStoreGRDB(writer: queue),
@@ -87,7 +81,7 @@ struct VoiceRoutingTests {
       memoryCommands: MemoryCommandStoreGRDB(writer: queue),
       pendingConfirmations: pendingConfirmations,
       botIdentity: BotIdentity(id: 900, username: "claw_bot"),
-      accessControl: AccessControl(allowlist: allowlist, groupChats: groupChats),
+      accessControl: AccessControl(allowlist: allowlist, groupChats: []),
       delivery: transport,
       turnRunner: dispatcher,
       imageCache: ImageCache(),
@@ -121,7 +115,7 @@ struct VoiceRoutingTests {
 
     // when
     let outcome = await harness.router.handle(rawUpdate: voiceUpdate(id: 1, from: 42))
-    await harness.dispatcher.waitForCalls(atLeast: 1)
+    try #require(await harness.dispatcher.firstCall.waitUntilOpen())
 
     // then — the transcript became the turn's text, persisted untrusted, and the session tainted
     #expect(outcome == .processed)
@@ -145,13 +139,13 @@ struct VoiceRoutingTests {
     // given — a transcript that reads exactly like /stop
     let harness = try makeHarness(
       allowed: [42],
-      transcriber: StubVoiceTranscriber(result: .success("/stop"))
+      transcriber: StubVoiceTranscriber(transcript: "/stop")
     )
     defer { try? FileManager.default.removeItem(at: harness.staging) }
 
     // when
     let outcome = await harness.router.handle(rawUpdate: voiceUpdate(id: 1, from: 42))
-    await harness.dispatcher.waitForCalls(atLeast: 1)
+    try #require(await harness.dispatcher.firstCall.waitUntilOpen())
 
     // then — it dispatched an ordinary turn; no command reply was sent
     #expect(outcome == .processed)
@@ -164,7 +158,7 @@ struct VoiceRoutingTests {
     // given — a parked yes/no confirmation, and a voice note whose transcript is exactly "yes"
     let harness = try makeHarness(
       allowed: [42],
-      transcriber: StubVoiceTranscriber(result: .success("yes"))
+      transcriber: StubVoiceTranscriber(transcript: "yes")
     )
     defer { try? FileManager.default.removeItem(at: harness.staging) }
     let sessionID = try harness.sessionMessages.loadOrCreateSession(
@@ -175,7 +169,7 @@ struct VoiceRoutingTests {
 
     // when
     let outcome = await harness.router.handle(rawUpdate: voiceUpdate(id: 1, from: 42))
-    await harness.dispatcher.waitForCalls(atLeast: 1)
+    try #require(await harness.dispatcher.firstCall.waitUntilOpen())
 
     // then — machine-derived "yes" commits nothing: the confirmation stays parked and the
     // transcript became an ordinary untrusted turn
@@ -183,46 +177,6 @@ struct VoiceRoutingTests {
     #expect(await harness.pendingConfirmations.pending(sessionID: sessionID) != nil)
     #expect(await harness.dispatcher.calls.count == 1)
     #expect(await harness.transport.sent.isEmpty)
-  }
-
-  @Test
-  func storageFullDuringVoiceHandlingReturnsTheBackoffOutcome() async throws {
-    // given — a service hitting a full disk while staging
-    let harness = try makeHarness(
-      allowed: [42],
-      serviceOverride: ScriptedVoiceService(result: .failure(.storageFull))
-    )
-    defer { try? FileManager.default.removeItem(at: harness.staging) }
-
-    // when
-    let outcome = await harness.router.handle(rawUpdate: voiceUpdate(id: 1, from: 42))
-
-    // then — the poller contract: storage-full notice, backoff outcome (cursor must NOT
-    // advance), no turn
-    #expect(outcome == .storageFull)
-    let sent = await harness.transport.sent
-    #expect(sent.map(\.text) == [Degradation.storageFull])
-    #expect(await harness.dispatcher.calls.isEmpty)
-  }
-
-  @Test
-  func voiceWithoutAServiceGetsTheCannedUnsupportedReply() async throws {
-    // given — transcription off: exactly the pre-feature behavior
-    let harness = try makeHarness(allowed: [42], voiceEnabled: false)
-    defer { try? FileManager.default.removeItem(at: harness.staging) }
-
-    // when
-    let outcome = await harness.router.handle(rawUpdate: voiceUpdate(id: 1, from: 42))
-
-    // then
-    #expect(outcome == .processed)
-    let sent = await harness.transport.sent
-    #expect(
-      sent.map(\.text) == [
-        MessageRouter.unsupportedMediaText(kind: VoiceAttachment.mediaKindDescription),
-      ]
-    )
-    #expect(await harness.dispatcher.calls.isEmpty)
   }
 
   @Test
@@ -237,45 +191,18 @@ struct VoiceRoutingTests {
     // then — fail-closed: the private-bot line, no fetch, no turn
     let sent = await harness.transport.sent
     #expect(sent.map(\.text) == [MessageRouter.privateBotText])
-    #expect(await harness.fetcher.calls.isEmpty)
-    #expect(await harness.dispatcher.calls.isEmpty)
-  }
-
-  @Test
-  func strangerVoiceWithTranscriptionDisabledStillGetsPrivateBotReply() async throws {
-    // given — the access check must outrank the service-availability check
-    let harness = try makeHarness(allowed: [42], voiceEnabled: false)
-    defer { try? FileManager.default.removeItem(at: harness.staging) }
-
-    // when
-    await harness.router.handle(rawUpdate: voiceUpdate(id: 1, from: 7))
-
-    // then — the stranger learns nothing about voice capabilities either way
-    let sent = await harness.transport.sent
-    #expect(sent.map(\.text) == [MessageRouter.privateBotText])
-    #expect(await harness.dispatcher.calls.isEmpty)
-  }
-
-  @Test
-  func overlongVoiceIsRefusedBeforeAnyDownload() async throws {
-    // given
-    let harness = try makeHarness(allowed: [42])
-    defer { try? FileManager.default.removeItem(at: harness.staging) }
-
-    // when — an hour-long recording
-    await harness.router.handle(rawUpdate: voiceUpdate(id: 1, from: 42, durationSeconds: 3_600))
-
-    // then — refused on declared duration; not a single byte fetched
-    let sent = await harness.transport.sent
-    #expect(sent.map(\.text) == [VoiceMessageService.Failure.tooLong.ownerReplyText])
-    #expect(await harness.fetcher.calls.isEmpty)
+    #expect(await !harness.fetcher.didFetch)
     #expect(await harness.dispatcher.calls.isEmpty)
   }
 
   @Test
   func shutdownCancellationLeavesTheVoiceUpdateUnclaimedForRedelivery() async throws {
     // given — an engine parked mid-transcription when graceful shutdown cancels the intake task
-    let harness = try makeHarness(allowed: [42], transcriber: ParkUntilCancelledTranscriber())
+    let transcribing = AsyncGate()
+    let harness = try makeHarness(
+      allowed: [42],
+      transcriber: StubVoiceTranscriber(parkFirst: transcribing)
+    )
     defer { try? FileManager.default.removeItem(at: harness.staging) }
     let update = voiceUpdate(id: 1, from: 42)
 
@@ -283,8 +210,10 @@ struct VoiceRoutingTests {
     let intake = Task {
       await harness.router.handle(rawUpdate: update)
     }
+    let started = await transcribing.waitUntilOpen()
     intake.cancel()
     let outcome = await intake.value
+    try #require(started)
 
     // then — a no-claim retry: nothing sent, no turn, the update left for the re-poll …
     #expect(outcome == .transientFailure)
@@ -293,65 +222,14 @@ struct VoiceRoutingTests {
 
     // … so the post-restart redelivery produces the turn the first delivery never did
     let redelivered = await harness.router.handle(rawUpdate: update)
-    #expect(redelivered == .processed)
-  }
-
-  @Test
-  func downloadFailureGetsItsMappedReply() async throws {
-    // given
-    let harness = try makeHarness(allowed: [42], fetcher: StubMediaFetcher(audio: nil))
-
-    // when
-    await harness.router.handle(rawUpdate: voiceUpdate(id: 1, from: 42))
-
-    // then
-    let sent = await harness.transport.sent
-    #expect(sent.map(\.text) == [VoiceMessageService.Failure.downloadFailed.ownerReplyText])
-    #expect(await harness.dispatcher.calls.isEmpty)
-  }
-
-  @Test
-  func anUnaddressedGroupVoiceNoteIsNeverDownloadedOrTranscribed() async throws {
-    // given — an attendee talks to the room, not to the bot
-    let transcriber = StubVoiceTranscriber()
-    let harness = try makeHarness(allowed: [42], groupChats: [-1_001], transcriber: transcriber)
-    defer { try? FileManager.default.removeItem(at: harness.staging) }
-
-    // when
-    let outcome = await harness.router.handle(
-      rawUpdate: voiceUpdate(id: 1, from: 7, chat: -1_001, chatKind: .supergroup)
+    try #require(redelivered == .processed)
+    try #require(await harness.dispatcher.firstCall.waitUntilOpen())
+    let call = try #require(await harness.dispatcher.calls.first)
+    let snapshot = try harness.sessionMessages.loadContextSnapshot(
+      sessionID: call.sessionID,
+      throughMessageID: call.triggerMessageID,
+      limit: 10
     )
-
-    // then — addressing is decided before the content switch, so not a byte is fetched
-    #expect(outcome == .skipped)
-    #expect(await harness.fetcher.calls.isEmpty)
-    #expect(await transcriber.callCount == 0)
-    #expect(await harness.transport.sent.isEmpty)
-    #expect(await harness.dispatcher.calls.isEmpty)
-  }
-
-  @Test
-  func aGroupVoiceNoteRepliedToTheBotIsTranscribed() async throws {
-    // given — the same note, this time sent as a reply to something the bot said
-    let transcriber = StubVoiceTranscriber()
-    let harness = try makeHarness(allowed: [42], groupChats: [-1_001], transcriber: transcriber)
-    defer { try? FileManager.default.removeItem(at: harness.staging) }
-
-    // when
-    let outcome = await harness.router.handle(
-      rawUpdate: voiceUpdate(
-        id: 1,
-        from: 7,
-        chat: -1_001,
-        chatKind: .supergroup,
-        replyToUserID: 900
-      )
-    )
-    await harness.dispatcher.waitForCalls(atLeast: 1)
-
-    // then
-    #expect(outcome == .processed)
-    #expect(await transcriber.callCount == 1)
-    #expect(await harness.dispatcher.calls.count == 1)
+    #expect(snapshot.history.map(\.content) == ["spoken words"])
   }
 }

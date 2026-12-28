@@ -56,29 +56,6 @@ extension ResetFixture {
     let sessionID: Int64?
   }
 
-  struct ProcessedUpdateProjection: Equatable {
-    let updateID: Int64
-    let claimedAt: Date
-  }
-
-  struct AbsenceProjection: Equatable {
-    let processedUpdates: [ProcessedUpdateProjection]
-    let learningStateCount: Int
-    let lessonSetCount: Int
-    let resetDecisionCount: Int
-    let resetAuditCount: Int
-  }
-
-  struct DurableProjection: Equatable {
-    let tables: [DurableTableProjection]
-  }
-
-  struct DurableTableProjection: Equatable {
-    let name: String
-    let columns: [String]
-    let rows: [[DatabaseValue]]
-  }
-
   func state() throws -> JobLearningState {
     try env.currentLearningState()
   }
@@ -234,67 +211,6 @@ extension ResetFixture {
     try count("processed_updates", predicate: "update_id = ?", arguments: [updateID]) == 1
   }
 
-  func absenceProjection() throws -> AbsenceProjection {
-    let processedUpdates = try env.queue.read { db in
-      let rows = try Row.fetchAll(
-        db,
-        sql: "SELECT update_id, claimed_at FROM processed_updates ORDER BY update_id"
-      )
-      return try rows.map { row in
-        guard let updateID = SQLiteStoredValue.int64(in: row, column: "update_id"),
-              let claimedAt: Date = row["claimed_at"]
-        else {
-          throw StoreError.unexpected("fixture processed update is unreadable")
-        }
-        return ProcessedUpdateProjection(updateID: updateID, claimedAt: claimedAt)
-      }
-    }
-    return AbsenceProjection(
-      processedUpdates: processedUpdates,
-      learningStateCount: try learningStateCount(),
-      lessonSetCount: try lessonSetCount(),
-      resetDecisionCount: try resetDecisionCount(),
-      resetAuditCount: try resetAuditCount()
-    )
-  }
-
-  func durableProjection() throws -> DurableProjection {
-    let tableNames = [
-      "processed_updates",
-      "scheduled_jobs",
-      "job_learning_state",
-      "lesson_sets",
-      "run_learning_bindings",
-      "run_compatibility",
-      "learning_evidence",
-      "learning_operations",
-      "learning_evaluations",
-      "feedback_targets",
-      "feedback_challenges",
-      "feedback_events",
-      "learning_candidates",
-      "learning_trials",
-      "trial_assignments",
-      "learning_decisions",
-      "audit_events",
-    ]
-    return try env.queue.read { db in
-      let tables = try tableNames.map { tableName in
-        let columns = try Row.fetchAll(db, sql: "PRAGMA table_info(\(tableName))").map { row in
-          row["name"] as String
-        }
-        let rows = try Row.fetchAll(db, sql: "SELECT * FROM \(tableName) ORDER BY rowid").map {
-          (row) in
-          columns.map { column in
-            row[column] as DatabaseValue
-          }
-        }
-        return DurableTableProjection(name: tableName, columns: columns, rows: rows)
-      }
-      return DurableProjection(tables: tables)
-    }
-  }
-
   func resetDecisionCount() throws -> Int {
     try count("learning_decisions", predicate: "kind = ?", arguments: [ResetReceipt.kind])
   }
@@ -305,14 +221,6 @@ extension ResetFixture {
       predicate: "action = ?",
       arguments: [AuditAction.learningReset.rawValue]
     )
-  }
-
-  func learningStateCount() throws -> Int {
-    try count("job_learning_state", predicate: "1", arguments: [])
-  }
-
-  func lessonSetCount() throws -> Int {
-    try count("lesson_sets", predicate: "1", arguments: [])
   }
 
   func consumptionEpochs(

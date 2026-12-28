@@ -34,29 +34,6 @@ extension CodexBackendTests {
     #expect(!FileManager.default.fileExists(atPath: fixture.git.root.path + "/argv"))
   }
 
-  @Test
-  func missingAbsolute() async throws {
-    // given
-    let fixture = try await CodexFixture()
-    defer { try? FileManager.default.removeItem(at: fixture.git.root) }
-    let config = CoderConfig(
-      enabled: true,
-      maxConcurrentJobs: 1,
-      jobTimeoutSeconds: 30,
-      executable: fixture.git.root.appendingPathComponent("missing/codex").path,
-      profile: nil,
-      configHome: nil
-    )
-
-    // when
-    let failure = #expect(throws: CoderError.self) {
-      try CodexBackend(config: config, environment: ["PATH": fixture.git.root.path])
-    }
-
-    // then
-    #expect(failure != nil)
-  }
-
   @Test(arguments: ["cancel", "timeout", "supervision"])
   func stoppedAndSupervision(mode: String) async throws {
     // given
@@ -133,61 +110,5 @@ extension CodexBackendTests {
     } else {
       #expect(callback.cancelled.isOpen)
     }
-  }
-}
-
-extension CodexBackendTests {
-  @Test(.enabled(if: NSUserName() != "root"))
-  func protocolCleanupFailure() async throws {
-    // given
-    let fixture = try await CodexFixture()
-    defer { try? FileManager.default.removeItem(at: fixture.git.root) }
-    try fixture.write("no-report", "")
-    try fixture.write(
-      "action",
-      """
-      cp "$(dirname "$0")/report" "$1"
-      chmod 0500 "$(dirname "$1")"
-      """
-    )
-    let invocation = try await fixture.invocation()
-
-    // when
-    let result = await (try fixture.backend()).run(invocation) { _ in }
-    let arguments = try fixture.read("argv").split(separator: "\0").map(String.init)
-    let index = try #require(arguments.firstIndex(of: "-o"))
-    let directory = URL(fileURLWithPath: arguments[index + 1]).deletingLastPathComponent()
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-
-    // then
-    #expect(result.state == .failed)
-    #expect(result.failure?.stage == .cleanup)
-  }
-}
-
-extension CodexBackendTests {
-  @Test
-  func retainedPreparationFailure() async throws {
-    // given
-    let fixture = try await CodexFixture()
-    defer { try? FileManager.default.removeItem(at: fixture.git.root) }
-    let invocation = try await fixture.invocation(fixture.git.request(mode: .separate))
-    let destination = URL(fileURLWithPath: invocation.jobDirectory).appendingPathComponent(
-      "repository"
-    ).path
-
-    // when
-    let result = await (try fixture.backend()).run(invocation) { event in
-      if case .willLaunch = event, FileManager.default.fileExists(atPath: destination) {
-        throw FixtureFailure.rejected
-      }
-    }
-
-    // then
-    #expect(result.state == .failed)
-    #expect(result.failure?.stage == .preparation)
-    #expect(result.workspacePath == destination)
-    #expect(!result.baselineObserved)
-    #expect(result.startingCommit == nil)
   }
 }

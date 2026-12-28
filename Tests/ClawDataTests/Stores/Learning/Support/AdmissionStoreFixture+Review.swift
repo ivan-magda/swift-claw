@@ -3,8 +3,6 @@ import Foundation
 import GRDB
 import Testing
 
-@testable import ClawData
-
 enum ReviewCarrierMutation: CaseIterable, Sendable {
   case wrongPassedCandidate
   case wrongCandidateAction
@@ -30,267 +28,7 @@ enum ReviewCarrierMutation: CaseIterable, Sendable {
   case invalidFinalMarkup
 }
 
-enum CommittedReviewCorruption: CaseIterable, Sendable {
-  case admittedCandidateActions
-  case missingEvaluationWithDecoy
-  case wrongCallbackNonce
-  case missingCallbackNonce
-  case wrongCallbackAction
-  case wrongCallbackLabel
-  case emptyObjectMarkup
-  case noncanonicalMarkup
-  case missingAdmissionReceipt
-  case runID
-  case deliverySource
-  case missingChunk
-  case extraChunk
-  case noncontiguousChunk
-  case payload
-  case payloadHash
-  case nonfinalMarkup
-  case shiftedTargetExpiry
-  case mismatchedChunkCreation
-}
-
-enum ReviewJobMutation: CaseIterable, Sendable {
-  case cancelled
-  case nonrepeatable
-}
-
-enum ReviewStateMutation: CaseIterable, Sendable {
-  case epoch
-  case baseDigest
-  case baseRevision
-  case feedbackRevision
-}
-
 extension AdmissionStoreFixture {
-  func multipartReview(
-    candidate: CandidateArtifact,
-    now: Date,
-    nonceSuffix: String = "first"
-  ) -> CandidateReviewNotice {
-    let review = review(candidate: candidate, state: .admitted, now: now, nonceSuffix: nonceSuffix)
-    let first = "Review this candidate, part one."
-    let final = "Review this candidate, part two."
-    return CandidateReviewNotice(
-      candidateDigest: review.candidateDigest,
-      state: review.state,
-      subjectDigest: review.subjectDigest,
-      targets: review.targets,
-      chunks: [
-        LearningNoticeChunk(
-          subjectDigest: review.subjectDigest,
-          ordinal: 0,
-          chatID: 777,
-          payload: first,
-          payloadHash: ContentHash.fnv1a(first),
-          replyMarkup: nil
-        ),
-        LearningNoticeChunk(
-          subjectDigest: review.subjectDigest,
-          ordinal: 1,
-          chatID: 777,
-          payload: final,
-          payloadHash: ContentHash.fnv1a(final),
-          replyMarkup: review.chunks[0].replyMarkup
-        ),
-      ]
-    )
-  }
-
-  func corruptCommittedReview(
-    _ corruption: CommittedReviewCorruption,
-    candidate: CandidateArtifact
-  ) throws {
-    try env.queue.write { db in
-      switch corruption {
-      case .admittedCandidateActions:
-        let actions = try #require(
-          String(
-            data: JSONEncoder().encode([
-              OwnerSignal.candidateApprove.rawValue,
-              OwnerSignal.candidateReject.rawValue,
-              OwnerSignal.candidateEdit.rawValue,
-            ]),
-            encoding: .utf8
-          )
-        )
-        try db.execute(
-          sql: "UPDATE feedback_targets SET allowed_actions = ? WHERE subject_kind = ?",
-          arguments: [actions, FeedbackSubjectKind.candidate.rawValue]
-        )
-        try rewriteCommittedMarkup(db) { rows in
-          rows[0] = [
-            FeedbackKeyboard.Button(
-              text: "Approve",
-              nonce: rows[0][0].nonce,
-              action: .candidateApprove
-            ),
-            FeedbackKeyboard.Button(
-              text: "Reject",
-              nonce: rows[0][0].nonce,
-              action: .candidateReject
-            ),
-            FeedbackKeyboard.Button(text: "Edit", nonce: rows[0][0].nonce, action: .candidateEdit),
-          ]
-        }
-      case .missingEvaluationWithDecoy:
-        let markup = try committedMarkup(db)
-        let rows = try FeedbackKeyboard.parseMarkup(markup)
-        let nonce = rows[1][0].nonce
-        try db.execute(
-          sql: """
-            INSERT INTO feedback_targets(nonce, job_id, learning_epoch, subject_kind,
-              subject_digest, allowed_actions, owner_user_id, chat_id, expires_at, consumed_at)
-            SELECT ?, job_id, learning_epoch, subject_kind, subject_digest, allowed_actions,
-              owner_user_id, chat_id, expires_at, consumed_at
-            FROM feedback_targets WHERE nonce = ?
-            """,
-          arguments: ["decoy-evaluation-target", nonce]
-        )
-        try db.execute(sql: "DELETE FROM feedback_targets WHERE nonce = ?", arguments: [nonce])
-      case .wrongCallbackNonce:
-        try rewriteCommittedMarkup(db) { rows in
-          let button = rows[1][0]
-          rows[1][0] = FeedbackKeyboard.Button(
-            text: button.text,
-            nonce: "missing-target-nonce",
-            action: button.action
-          )
-        }
-      case .missingCallbackNonce:
-        let markup = try committedMarkup(db)
-        let rows = try FeedbackKeyboard.parseMarkup(markup)
-        let callback = FeedbackKeyboard.callbackData(
-          nonce: rows[1][0].nonce,
-          action: rows[1][0].action
-        )
-        try setCommittedMarkup(db, markup.replacingOccurrences(of: callback, with: "fb::ed"))
-      case .wrongCallbackAction:
-        try rewriteCommittedMarkup(db) { rows in
-          let button = rows[1][1]
-          rows[1][1] = FeedbackKeyboard.Button(
-            text: button.text,
-            nonce: button.nonce,
-            action: .evaluationConfirm
-          )
-        }
-      case .wrongCallbackLabel:
-        try rewriteCommittedMarkup(db) { rows in
-          let button = rows[1][1]
-          rows[1][1] = FeedbackKeyboard.Button(
-            text: "Incorrect evaluation label",
-            nonce: button.nonce,
-            action: button.action
-          )
-        }
-      case .emptyObjectMarkup:
-        try setCommittedMarkup(db, "{}")
-      case .noncanonicalMarkup:
-        try setCommittedMarkup(db, " \(try committedMarkup(db))")
-      case .missingAdmissionReceipt:
-        try db.execute(
-          sql: "DELETE FROM learning_decisions WHERE kind = ?",
-          arguments: [AdmissionReceipt.kind]
-        )
-      case .runID:
-        try db.execute(
-          sql: """
-            UPDATE outbound_deliveries SET run_id = (SELECT MIN(id) FROM runs)
-            WHERE delivery_source = ?
-            """,
-          arguments: [DeliverySource.learning.rawValue]
-        )
-      case .deliverySource:
-        try db.execute(
-          sql: "UPDATE outbound_deliveries SET delivery_source = ? WHERE delivery_source = ?",
-          arguments: ["corrupt", DeliverySource.learning.rawValue]
-        )
-      case .missingChunk:
-        try db.execute(
-          sql: "DELETE FROM outbound_deliveries WHERE step_index = 1 AND delivery_source = ?",
-          arguments: [DeliverySource.learning.rawValue]
-        )
-      case .extraChunk:
-        let subject = CandidateReviewIdentity.digest(candidateDigest: candidate.digest)
-        let payload = "Unexpected third chunk."
-        let markup = try committedMarkup(db)
-        try db.execute(
-          sql: "UPDATE outbound_deliveries SET reply_markup = NULL WHERE step_index = 1"
-        )
-        try db.execute(
-          sql: """
-            INSERT INTO outbound_deliveries(run_id, step_index, chat_id, dedup_key, payload,
-              payload_hash, reply_markup, status, created_ts, delivery_source)
-            VALUES(NULL, 2, 777, ?, ?, ?, ?, 'PENDING', ?, ?)
-            """,
-          arguments: [
-            OutboxDedupKey.make(subjectDigest: subject, ordinal: 2),
-            payload,
-            ContentHash.fnv1a(payload),
-            markup,
-            env.now,
-            DeliverySource.learning.rawValue,
-          ]
-        )
-      case .noncontiguousChunk:
-        try db.execute(sql: "UPDATE outbound_deliveries SET step_index = 3 WHERE step_index = 1")
-      case .payload:
-        let payload = "Altered but self-consistent review body."
-        try db.execute(
-          sql: "UPDATE outbound_deliveries SET payload = ?, payload_hash = ? WHERE step_index = 0",
-          arguments: [payload, ContentHash.fnv1a(payload)]
-        )
-      case .payloadHash:
-        try db.execute(
-          sql: "UPDATE outbound_deliveries SET payload_hash = ? WHERE step_index = 0",
-          arguments: ["wrong-hash"]
-        )
-      case .nonfinalMarkup:
-        let markup = try committedMarkup(db)
-        try db.execute(
-          sql: "UPDATE outbound_deliveries SET reply_markup = ? WHERE step_index = 0",
-          arguments: [markup]
-        )
-      case .shiftedTargetExpiry:
-        try db.execute(sql: "UPDATE feedback_targets SET expires_at = expires_at + 1")
-      case .mismatchedChunkCreation:
-        try db.execute(
-          sql: "UPDATE outbound_deliveries SET created_ts = ? WHERE step_index = 1",
-          arguments: [env.now.addingTimeInterval(1)]
-        )
-      }
-    }
-  }
-
-  func mutateReviewState(_ mutation: ReviewStateMutation, replacement: LessonSetDigest) throws {
-    try env.queue.write { db in
-      switch mutation {
-      case .epoch:
-        try db.execute(
-          sql: "UPDATE job_learning_state SET learning_epoch = 2 WHERE job_id = ?",
-          arguments: [env.jobID]
-        )
-      case .baseDigest:
-        try db.execute(
-          sql: "UPDATE job_learning_state SET stable_lesson_set_digest = ? WHERE job_id = ?",
-          arguments: [replacement.rawValue, env.jobID]
-        )
-      case .baseRevision:
-        try db.execute(
-          sql: "UPDATE job_learning_state SET stable_revision = 1 WHERE job_id = ?",
-          arguments: [env.jobID]
-        )
-      case .feedbackRevision:
-        try db.execute(
-          sql: "UPDATE job_learning_state SET feedback_revision = 1 WHERE job_id = ?",
-          arguments: [env.jobID]
-        )
-      }
-    }
-  }
-
   func mutate(
     _ review: CandidateReviewNotice,
     mutation: ReviewCarrierMutation
@@ -307,7 +45,7 @@ extension AdmissionStoreFixture {
         chunks: chunks
       )
     case .wrongCandidateAction:
-      targets[0] = replacing(targets[0], actions: [.candidateApprove])
+      targets[0] = replacing(targets[0], action: .candidateApprove)
     case .wrongCandidateSubject:
       targets[0] = replacing(targets[0], subjectDigest: "another-candidate")
     case .wrongSubjectKind:
@@ -339,15 +77,32 @@ extension AdmissionStoreFixture {
     case .wrongChat:
       targets[0] = replacing(targets[0], chatID: 999)
     case .wrongChunkSubject:
-      chunks[0] = replacing(chunks[0], subjectDigest: "another-review")
+      chunks[0] = replacing(
+        chunks[0],
+        subjectDigest: "another-review",
+        replyMarkup: chunks[0].replyMarkup
+      )
     case .wrongChunkOrdinal:
-      chunks[0] = replacing(chunks[0], ordinal: 1)
+      chunks[0] = replacing(chunks[0], ordinal: 1, replyMarkup: chunks[0].replyMarkup)
     case .wrongChunkChat:
-      chunks[0] = replacing(chunks[0], chatID: chunks[0].chatID + 1)
+      chunks[0] = replacing(
+        chunks[0],
+        chatID: chunks[0].chatID + 1,
+        replyMarkup: chunks[0].replyMarkup
+      )
     case .wrongChunkHash:
-      chunks[0] = replacing(chunks[0], payloadHash: "wrong-hash")
+      chunks[0] = replacing(
+        chunks[0],
+        payloadHash: "wrong-hash",
+        replyMarkup: chunks[0].replyMarkup
+      )
     case .emptyChunk:
-      chunks[0] = replacing(chunks[0], payload: "", payloadHash: ContentHash.fnv1a(""))
+      chunks[0] = replacing(
+        chunks[0],
+        payload: "",
+        payloadHash: ContentHash.fnv1a(""),
+        replyMarkup: chunks[0].replyMarkup
+      )
     case .nonfinalMarkup:
       let markup = chunks[0].replyMarkup
       chunks = [
@@ -367,172 +122,11 @@ extension AdmissionStoreFixture {
       chunks: chunks
     )
   }
-
-  func setTrialStateForReview(_ id: Int64, state: LearningTrialState) throws {
-    try env.queue.write { db in
-      try db.execute(
-        sql: "UPDATE learning_trials SET state = ? WHERE trial_id = ?",
-        arguments: [state.rawValue, id]
-      )
-    }
-  }
-
-  struct ReviewSnapshot: Equatable {
-    let targets: [String]
-    let chunks: [String]
-  }
-
-  func reviewSnapshot() throws -> ReviewSnapshot {
-    try env.queue.read { db in
-      let targets = try Row.fetchAll(
-        db,
-        sql: """
-          SELECT target_id, nonce, job_id, learning_epoch, subject_kind, subject_digest,
-            allowed_actions, owner_user_id, chat_id, expires_at, consumed_at
-          FROM feedback_targets ORDER BY nonce
-          """
-      ).map { row in
-        let targetID: Int64 = row["target_id"]
-        let nonce: String = row["nonce"]
-        let jobID: Int64 = row["job_id"]
-        let epoch: Int64 = row["learning_epoch"]
-        let kind: String = row["subject_kind"]
-        let digest: String = row["subject_digest"]
-        let actions: String = row["allowed_actions"]
-        let owner: Int64 = row["owner_user_id"]
-        let chat: Int64 = row["chat_id"]
-        let expiry: Int64 = row["expires_at"]
-        let consumed: Int64? = row["consumed_at"]
-        return [
-          String(targetID),
-          nonce,
-          String(jobID),
-          String(epoch),
-          kind,
-          digest,
-          actions,
-          String(owner),
-          String(chat),
-          String(expiry),
-          consumed.map(String.init) ?? "nil",
-        ].joined(separator: "|")
-      }
-      let chunks = try Row.fetchAll(
-        db,
-        sql: """
-          SELECT run_id, step_index, chat_id, dedup_key, payload, payload_hash,
-            telegram_message_id, status, created_ts, sent_ts, approval_id, reply_markup,
-            message_thread_id, reply_to_message_id, delivery_source
-          FROM outbound_deliveries ORDER BY dedup_key
-          """
-      ).map { row in
-        let runID: Int64? = row["run_id"]
-        let key: String = row["dedup_key"]
-        let ordinal: Int = row["step_index"]
-        let chatID: Int64 = row["chat_id"]
-        let payload: String = row["payload"]
-        let hash: String = row["payload_hash"]
-        let messageID: Int64? = row["telegram_message_id"]
-        let status: String = row["status"]
-        let created: DatabaseValue = row["created_ts"]
-        let sent: DatabaseValue = row["sent_ts"]
-        let approvalID: Int64? = row["approval_id"]
-        let markup: String? = row["reply_markup"]
-        let threadID: Int64? = row["message_thread_id"]
-        let replyID: Int64? = row["reply_to_message_id"]
-        let source: String = row["delivery_source"]
-        let run = runID.map(String.init) ?? "nil"
-        let message = messageID.map(String.init) ?? "nil"
-        let approval = approvalID.map(String.init) ?? "nil"
-        let thread = threadID.map(String.init) ?? "nil"
-        let reply = replyID.map(String.init) ?? "nil"
-        return [
-          run,
-          String(ordinal),
-          String(chatID),
-          key,
-          payload,
-          hash,
-          message,
-          status,
-          String(describing: created),
-          String(describing: sent),
-          approval,
-          markup ?? "nil",
-          thread,
-          reply,
-          source,
-        ].joined(separator: "|")
-      }
-      return ReviewSnapshot(targets: targets, chunks: chunks)
-    }
-  }
-
-  func reviewCreatedDates(subjectDigest: String) throws -> [Date] {
-    let prefix = OutboxDedupKey.make(subjectDigest: subjectDigest, ordinal: 0).dropLast()
-    return try env.queue.read { db in
-      try Row.fetchAll(
-        db,
-        sql: """
-          SELECT created_ts FROM outbound_deliveries
-          WHERE dedup_key GLOB ? ORDER BY step_index
-          """,
-        arguments: ["\(prefix)*"]
-      ).map { row in
-        row["created_ts"]
-      }
-    }
-  }
-
-  func mutateReviewJob(_ mutation: ReviewJobMutation) throws {
-    try env.queue.write { db in
-      switch mutation {
-      case .cancelled:
-        try db.execute(
-          sql: "UPDATE scheduled_jobs SET status = ? WHERE id = ?",
-          arguments: [ScheduledJobStatus.cancelled.rawValue, env.jobID]
-        )
-      case .nonrepeatable:
-        try db.execute(
-          sql: "UPDATE scheduled_jobs SET recurrence = NULL WHERE id = ?",
-          arguments: [env.jobID]
-        )
-      }
-    }
-  }
 }
 
 // MARK: - Review Mutation Helpers
 
 private extension AdmissionStoreFixture {
-  func committedMarkup(_ db: Database) throws -> String {
-    let markup: String? = try String.fetchOne(
-      db,
-      sql: """
-        SELECT reply_markup FROM outbound_deliveries
-        WHERE delivery_source = ? AND reply_markup IS NOT NULL
-        """,
-      arguments: [DeliverySource.learning.rawValue]
-    )
-    return try #require(markup)
-  }
-
-  func setCommittedMarkup(_ db: Database, _ markup: String) throws {
-    try db.execute(
-      sql: "UPDATE outbound_deliveries SET reply_markup = ? WHERE step_index = 1",
-      arguments: [markup]
-    )
-  }
-
-  func rewriteCommittedMarkup(
-    _ db: Database,
-    mutate: (_ rows: inout [[FeedbackKeyboard.Button]]) -> Void
-  ) throws {
-    var rows = try FeedbackKeyboard.parseMarkup(try committedMarkup(db))
-    mutate(&rows)
-    try setCommittedMarkup(db, try #require(FeedbackKeyboard.markup(rows: rows)))
-  }
-
   func replacing(
     _ target: NewFeedbackTarget,
     nonce: String? = nil,
@@ -540,7 +134,7 @@ private extension AdmissionStoreFixture {
     epoch: LearningEpoch? = nil,
     subjectKind: FeedbackSubjectKind? = nil,
     subjectDigest: String? = nil,
-    actions: [OwnerSignal]? = nil,
+    action: OwnerSignal? = nil,
     ownerUserID: Int64? = nil,
     chatID: Int64? = nil,
     expiresAt: Date? = nil
@@ -551,7 +145,9 @@ private extension AdmissionStoreFixture {
       epoch: epoch ?? target.epoch,
       subjectKind: subjectKind ?? target.subjectKind,
       subjectDigest: subjectDigest ?? target.subjectDigest,
-      allowedActions: actions ?? target.allowedActions,
+      allowedActions: action.map {
+        [$0]
+      } ?? target.allowedActions,
       ownerUserID: ownerUserID ?? target.ownerUserID,
       chatID: chatID ?? target.chatID,
       expiresAt: expiresAt ?? target.expiresAt
@@ -565,7 +161,7 @@ private extension AdmissionStoreFixture {
     chatID: Int64? = nil,
     payload: String? = nil,
     payloadHash: String? = nil,
-    replyMarkup: String? = "{}"
+    replyMarkup: String?
   ) -> LearningNoticeChunk {
     LearningNoticeChunk(
       subjectDigest: subjectDigest ?? chunk.subjectDigest,

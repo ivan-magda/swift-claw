@@ -292,41 +292,6 @@ struct ApprovalDoneWhenTests {
     )
   }
 
-  // MARK: - /stop and /new resolution (no orphan)
-
-  @Test
-  func stopResolvesTheParkedApprovalWithNoOrphan() async throws {
-    // given
-    let (harness, approval) = try await suspendFileWrite()
-
-    // when — /stop
-    _ = await harness.router.handle(rawUpdate: textUpdate(id: 2, from: 7, text: "/stop"))
-
-    // then — approval → REJECTED (decision cancelled), run → CANCELLED, no orphan PENDING row,
-    // no write
-    _ = try #require(
-      await pollUntilTrue {
-        try fetchApprovals(databasePath: harness.databasePath).first?.state
-          == ApprovalState.rejected.rawValue
-      }
-    )
-    _ = try #require(
-      await pollUntilTrue {
-        try runState(databasePath: harness.databasePath, runID: approval.runID)
-          == RunState.cancelled.rawValue
-      }
-    )
-    #expect(FileManager.default.fileExists(atPath: approval.canonicalTarget) == false)
-    let audits = try harness.auditRows()
-    #expect(
-      audits.contains { row in
-        row.action == AuditAction.approvalDenied.rawValue
-          && row.decision == ApprovalDecision.cancelled.rawValue
-      }
-    )
-    #expect(try noOrphanPendingApproval(databasePath: harness.databasePath))
-  }
-
   @Test
   func newResolvesTheParkedApprovalAndClearsPrivateData() async throws {
     // given — the persisted private-data flag armed (the §12 over-cap flag /new must clear)

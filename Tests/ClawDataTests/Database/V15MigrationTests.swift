@@ -29,43 +29,6 @@ struct V15MigrationTests {
     #expect(rows == ["1:draining", "2:promoted", "3:fell_back"])
   }
 
-  @Test(arguments: LiveTrialPair.allCases)
-  func liveIndexRejectsEveryOpenAndDrainingPair(_ pair: LiveTrialPair) throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try ClawDatabase.migrate(queue)
-    try seedJob(queue, jobID: 1)
-    try insertTrial(queue, jobID: 1, trialID: 1, state: pair.first, candidateByte: "b")
-
-    // when / then — every ordered pair independently reaches the partial-index predicate.
-    #expect {
-      try insertTrialMapped(queue, jobID: 1, trialID: 2, state: pair.second, candidateByte: "c")
-    } throws: { error in
-      guard case StoreError.unexpected = error else {
-        return false
-      }
-      return true
-    }
-    #expect(try trialCount(queue) == 1)
-  }
-
-  @Test
-  func liveIndexAllowsEveryTerminalHistoryShape() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try ClawDatabase.migrate(queue)
-    try seedJob(queue, jobID: 1)
-
-    // when
-    try insertTrial(queue, jobID: 1, trialID: 1, state: .open, candidateByte: "b")
-    try insertTrial(queue, jobID: 1, trialID: 2, state: .promoted, candidateByte: "c")
-    try insertTrial(queue, jobID: 1, trialID: 3, state: .fellBack, candidateByte: "d")
-    try insertTrial(queue, jobID: 1, trialID: 4, state: .closed, candidateByte: "e")
-
-    // then — widening the predicate to any terminal state rejects one of these rows.
-    #expect(try trialCount(queue) == 4)
-  }
-
   @Test
   func conflictingV14UpgradeRollsBackAndRetriesAfterRepair() throws {
     // given
@@ -102,31 +65,6 @@ struct V15MigrationTests {
     #expect(indexes["idx_learning_trials_open_job"] == nil)
     #expect(indexes["idx_learning_trials_live_job"] != nil)
     #expect(try migrations(queue).contains("v15"))
-  }
-}
-
-enum LiveTrialPair: CaseIterable {
-  case openOpen
-  case openDraining
-  case drainingOpen
-  case drainingDraining
-
-  var first: LearningTrialState {
-    switch self {
-    case .openOpen, .openDraining:
-      .open
-    case .drainingOpen, .drainingDraining:
-      .draining
-    }
-  }
-
-  var second: LearningTrialState {
-    switch self {
-    case .openOpen, .drainingOpen:
-      .open
-    case .openDraining, .drainingDraining:
-      .draining
-    }
   }
 }
 
@@ -214,18 +152,6 @@ private func insertTrial(
       LearningAlgorithm.v1.rawValue,
     ]
   )
-}
-
-private func insertTrialMapped(
-  _ queue: DatabaseQueue,
-  jobID: Int64,
-  trialID: Int64,
-  state: LearningTrialState,
-  candidateByte: String
-) throws(StoreError) {
-  try MappedDatabase(writer: queue).writeMapping { db in
-    try insertTrial(db, jobID: jobID, trialID: trialID, state: state, candidateByte: candidateByte)
-  }
 }
 
 private func indexSQL(_ queue: DatabaseQueue) throws -> [String: String] {

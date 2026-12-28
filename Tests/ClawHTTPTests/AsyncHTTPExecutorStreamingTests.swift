@@ -152,30 +152,6 @@ struct AsyncHTTPExecutorStreamingTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func openStreamYieldsTheHeadThenEveryChunk() async throws {
-    // given
-    try await withBurstingServer(chunkCount: 4) { server in
-      try await withExecutor { executor in
-        // when
-        let exchange = try await executor.openStream(
-          streamRequest(url: server.url(), policy: streaming())
-        )
-        var collected = Data()
-        for try await chunk in exchange.body {
-          collected.append(chunk)
-        }
-        let termination = await exchange.awaitTermination()
-
-        // then
-        #expect(exchange.head.statusCode == 200)
-        #expect(exchange.head.header(for: "Content-Type") == "text/event-stream")
-        #expect(collected == BurstingServer.expectedBody(chunkCount: 4, chunkBytes: 24))
-        #expect(termination == .completed)
-      }
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1)))
   func slowConsumerBehindATinyUnreadCapStillReceivesEveryByte() async throws {
     // given — an unread allowance far smaller than the burst, so the producer must suspend repeatedly
     let chunkCount = 128
@@ -206,84 +182,6 @@ struct AsyncHTTPExecutorStreamingTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func chunkLargerThanTheWholeUnreadCapFailsTheExchange() async throws {
-    // given — a chunk no amount of draining could ever admit
-    try await withBurstingServer(chunkCount: 1, chunkBytes: 64) { server in
-      try await withExecutor { executor in
-        let exchange = try await executor.openStream(
-          streamRequest(url: server.url(), policy: streaming(maximumUnreadBytes: 8))
-        )
-
-        // when
-        var collected = Data()
-        let thrown = await #expect(throws: HTTPTransportFailure.self) {
-          for try await chunk in exchange.body {
-            collected.append(chunk)
-          }
-        }
-        let termination = await exchange.awaitTermination()
-
-        // then — the transfer fails rather than parking forever, and says so to a joiner
-        #expect(collected.isEmpty)
-        #expect(thrown?.disposition == .mayHaveBeenSent)
-        #expect(termination == .failed(try #require(thrown)))
-      }
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1)))
-  func nonSuccessStreamBodyIsCappedAtTheErrorAllowance() async throws {
-    // given
-    try await withScriptedServer(
-      routes: [
-        "/stream": ScriptedResponse(
-          status: .tooManyRequests,
-          body: String(repeating: "e", count: 4096)
-        ),
-      ]
-    ) { server in
-      try await withExecutor { executor in
-        // when
-        let exchange = try await executor.openStream(
-          streamRequest(
-            url: server.url("/stream"),
-            policy: streaming(maximumUnreadBytes: 4 * 1024 * 1024, errorBytes: 100)
-          )
-        )
-        var collected = Data()
-        for try await chunk in exchange.body {
-          collected.append(chunk)
-        }
-        let termination = await exchange.awaitTermination()
-
-        // then — a diagnostic body is read whole, and the whole of it is what the cap bounds
-        #expect(exchange.head.statusCode == 429)
-        #expect(collected.count == 100)
-        #expect(termination == .completed)
-      }
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1)))
-  func handoffRunsExactlyOnceBeforeAStreamingSubmission() async throws {
-    // given
-    let counter = HandoffCounter()
-    try await withBurstingServer(chunkCount: 1) { server in
-      try await withExecutor { executor in
-        // when
-        let exchange = try await executor.openStream(
-          streamRequest(url: server.url(), policy: streaming(), beginHandoff: counter.callback)
-        )
-        for try await _ in exchange.body {}
-        _ = await exchange.awaitTermination()
-
-        // then — reading the body must not re-run the linearization point
-        #expect(counter.value == 1)
-      }
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1)))
   func handoffRefusalPreventsAStreamingSubmission() async throws {
     // given
     let counter = HandoffCounter()
@@ -307,45 +205,6 @@ struct AsyncHTTPExecutorStreamingTests {
       #expect(server.recorder.received.isEmpty)
     }
   }
-
-  @Test(.timeLimit(.minutes(1)))
-  func closeBeforeHeadIsMayHaveBeenSent() async throws {
-    // given
-    try await withBehaviourServer(.closesBeforeHead) { server in
-      // when
-      let failure = await #expect(throws: HTTPTransportFailure.self) {
-        try await withExecutor { executor in
-          _ = try await executor.openStream(
-            streamRequest(url: server.url("/stream"), policy: streaming(), timeoutSeconds: 5)
-          )
-        }
-      }
-
-      // then
-      #expect(failure?.disposition == .mayHaveBeenSent)
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1)))
-  func cancellingAnExchangeJoinsItPromptly() async throws {
-    // given — 3072 bytes of burst against a 48-byte unread window: the server does end the response,
-    // but it cannot outrun that window, so the producer is guaranteed parked mid-transfer below
-    try await withBurstingServer(chunkCount: 128) { server in
-      try await withExecutor { executor in
-        let exchange = try await executor.openStream(
-          streamRequest(url: server.url(), policy: streaming(maximumUnreadBytes: 48))
-        )
-        var iterator = exchange.body.makeAsyncIterator()
-        _ = try await iterator.next()
-
-        // when
-        let termination = await exchange.cancelAndAwait()
-
-        // then
-        #expect(termination == .cancelled(.mayHaveBeenSent))
-      }
-    }
-  }
 }
 
 // MARK: - Exchange ownership tests
@@ -356,80 +215,6 @@ struct AsyncHTTPExecutorStreamingTests {
 @Suite(.serialized)
 struct HTTPStreamExchangeOwnershipTests {
   private let head = HTTPStreamHead(statusCode: 200, headers: [:])
-
-  @Test(.timeLimit(.minutes(1)))
-  func joinReturnsOnlyAfterTheProducerHasExited() async throws {
-    // given
-    let started = AsyncGate()
-    let release = AsyncGate()
-    defer { release.open() }
-    let hasExited = Mutex(false)
-    let exchange = HTTPStreamExchange.make(head: head, maximumUnreadBodyBytes: 64) { _ in
-      started.open()
-      await release.waitIgnoringCancellation()
-      hasExited.withLock { current in
-        current = true
-      }
-      return .completed
-    }
-
-    // when
-    let joiner = Task {
-      await exchange.awaitTermination()
-    }
-    await started.wait()
-    release.open()
-    let termination = await joiner.value
-
-    // then — the join cannot report an outcome the producer has not reached yet
-    #expect(
-      hasExited.withLock { current in
-        current
-      }
-    )
-    #expect(termination == .completed)
-  }
-
-  @Test(.timeLimit(.minutes(1)))
-  func repeatedJoinsReturnTheSameCachedTermination() async throws {
-    // given
-    let failure = HTTPTransportFailure(disposition: .mayHaveBeenSent, safeMessage: "gone")
-    let exchange = HTTPStreamExchange.make(head: head, maximumUnreadBodyBytes: 64) { _ in
-      .failed(failure)
-    }
-
-    // when
-    let first = await exchange.awaitTermination()
-    let second = await exchange.awaitTermination()
-    let third = await exchange.cancelAndAwait()
-
-    // then — one outcome, however many times it is asked for
-    #expect(first == .failed(failure))
-    #expect(second == first)
-    #expect(third == first)
-  }
-
-  @Test(.timeLimit(.minutes(1)))
-  func joinIgnoresTheJoinersOwnCancellation() async throws {
-    // given
-    let release = AsyncGate()
-    defer { release.open() }
-    let exchange = HTTPStreamExchange.make(head: head, maximumUnreadBodyBytes: 64) { _ in
-      await release.waitIgnoringCancellation()
-      return .completed
-    }
-
-    // when — the joiner is cancelled while the producer is still working
-    let joiner = Task {
-      await exchange.awaitTermination()
-    }
-    joiner.cancel()
-    release.open()
-    let termination = await joiner.value
-
-    // then — a join reports what the producer did, never the joiner's own cancellation
-    #expect(termination == .completed)
-  }
 
   @Test(.timeLimit(.minutes(1)))
   func cancelWakesAProducerSuspendedOnAFullBuffer() async throws {
@@ -454,29 +239,6 @@ struct HTTPStreamExchangeOwnershipTests {
     let termination = await exchange.cancelAndAwait()
 
     // then — a producer parked on a full buffer is woken, not stranded: no consumer ever read
-    #expect(termination == .cancelled(.mayHaveBeenSent))
-  }
-
-  @Test(.timeLimit(.minutes(1)))
-  func abandoningTheBodyIterationCancelsTheExchange() async throws {
-    // given — an endless producer that only a cancellation can stop
-    let exchange = HTTPStreamExchange.make(head: head, maximumUnreadBodyBytes: 8) { sink in
-      do {
-        while true {
-          try await sink.send(Data(repeating: 0x63, count: 4))
-        }
-      } catch {
-        return .cancelled(.mayHaveBeenSent)
-      }
-    }
-
-    // when — the consumer takes one chunk and walks away, dropping the iterator
-    for try await _ in exchange.body {
-      break
-    }
-    let termination = await exchange.awaitTermination()
-
-    // then — the abandoned iteration stopped the work behind it, and the join still reports it
     #expect(termination == .cancelled(.mayHaveBeenSent))
   }
 

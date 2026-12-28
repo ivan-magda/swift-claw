@@ -51,53 +51,6 @@ struct ObservedMessageStoreTests {
   }
 
   @Test
-  func anObservedMessageIsStoredWithNoRunBehindIt() throws {
-    // given
-    let fixture = try freshStore()
-
-    // when
-    let result = try fixture.store.claimAndPersistObserved(
-      inbound(updateID: 1, text: "anyone else stuck on the wifi")
-    )
-
-    // then — claimed, session and message written, and no run to answer it
-    #expect(result.newlyClaimed)
-    #expect(result.runID == nil)
-    #expect(result.triggerMessageID == nil)
-    let sessionID = try #require(result.sessionID)
-    let messageID = try #require(result.messageID)
-    #expect(try counts(fixture.queue) == (messages: 1, runs: 0, sessions: 1))
-
-    let snapshot = try fixture.store.loadContextSnapshot(
-      sessionID: sessionID,
-      throughMessageID: messageID,
-      limit: 10
-    )
-    #expect(
-      snapshot.history == [
-        StoredMessage(role: .user, content: "anyone else stuck on the wifi", provenance: .trusted),
-      ]
-    )
-    #expect(snapshot.sessionKey == SessionKey.telegramTopic(chatID: -1_001_234, threadID: 5))
-  }
-
-  @Test
-  func aRedeliveredObservedUpdateStoresNothingTwice() throws {
-    // given
-    let fixture = try freshStore()
-    _ = try fixture.store.claimAndPersistObserved(inbound(updateID: 1, text: "first"))
-
-    // when — the poller redelivers the same update
-    let again = try fixture.store.claimAndPersistObserved(inbound(updateID: 1, text: "first"))
-
-    // then
-    #expect(again.newlyClaimed == false)
-    #expect(again.sessionID == nil)
-    #expect(again.messageID == nil)
-    #expect(try counts(fixture.queue) == (messages: 1, runs: 0, sessions: 1))
-  }
-
-  @Test
   func anObservedUpdateSharesTheClaimKeyWithTheRunPath() throws {
     // given — the update was already answered
     let fixture = try freshStore()

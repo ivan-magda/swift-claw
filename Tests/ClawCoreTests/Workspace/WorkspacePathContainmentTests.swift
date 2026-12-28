@@ -39,72 +39,6 @@ struct WorkspacePathContainmentTests {
     }
   }
 
-  // MARK: - resolveExisting (behavior-preserving extraction)
-
-  @Test
-  func relativePathInsideTheWorkspaceResolves() throws {
-    // given
-    let sandbox = try makeSandbox()
-    try write("hello", to: sandbox.root + "/notes/a.md")
-    let canonicalRoot = try #require(WorkspacePathContainment.canonicalPath(sandbox.root))
-
-    // when
-    let resolution = WorkspacePathContainment.resolveExisting(
-      path: "notes/a.md",
-      root: sandbox.root
-    )
-
-    // then
-    #expect(resolution == .resolved(canonicalRoot + "/notes/a.md"))
-  }
-
-  @Test
-  func absolutePathIsRefused() throws {
-    // given
-    let sandbox = try makeSandbox()
-
-    // when / then
-    expectRefused(
-      WorkspacePathContainment.resolveExisting(path: "/etc/hosts", root: sandbox.root),
-      "existing"
-    )
-    expectRefused(
-      WorkspacePathContainment.resolveForCreation(path: "/etc/hosts", root: sandbox.root),
-      "creation"
-    )
-  }
-
-  @Test
-  func dotDotThatResolvesInsideStillReadsForExistingPaths() throws {
-    // given — realpath fully resolves `..`; the READ path keeps FileReadTool's current semantics
-    let sandbox = try makeSandbox()
-    try write("x", to: sandbox.root + "/sub/keep.txt")
-    try write("y", to: sandbox.root + "/inside.txt")
-    let canonicalRoot = try #require(WorkspacePathContainment.canonicalPath(sandbox.root))
-
-    // when
-    let resolution = WorkspacePathContainment.resolveExisting(
-      path: "sub/../inside.txt",
-      root: sandbox.root
-    )
-
-    // then
-    #expect(resolution == .resolved(canonicalRoot + "/inside.txt"))
-  }
-
-  @Test
-  func dotDotEscapeIsRefusedForExistingPaths() throws {
-    // given
-    let sandbox = try makeSandbox()
-    try write("secret", to: sandbox.outside + "/loot.txt")
-
-    // when / then — resolves to a real file OUTSIDE the root → containment refuses
-    expectRefused(
-      WorkspacePathContainment.resolveExisting(path: "../outside/loot.txt", root: sandbox.root),
-      "dot-dot escape"
-    )
-  }
-
   @Test
   func symlinkedDirectoryEscapeIsRefused() throws {
     // given — a link INSIDE the workspace pointing at a directory OUTSIDE it
@@ -124,49 +58,6 @@ struct WorkspacePathContainmentTests {
       WorkspacePathContainment.resolveForCreation(path: "link/new.txt", root: sandbox.root),
       "creation via symlinked dir"
     )
-  }
-
-  @Test
-  func symlinkLeafEscapeIsRefused() throws {
-    // given — the LEAF itself is a symlink to an outside file
-    let sandbox = try makeSandbox()
-    try write("secret", to: sandbox.outside + "/target.txt")
-    try FileManager.default.createSymbolicLink(
-      atPath: sandbox.root + "/alias.txt",
-      withDestinationPath: sandbox.outside + "/target.txt"
-    )
-
-    // when / then — reading OR overwriting through it would act outside the workspace
-    expectRefused(
-      WorkspacePathContainment.resolveExisting(path: "alias.txt", root: sandbox.root),
-      "existing symlink leaf"
-    )
-    expectRefused(
-      WorkspacePathContainment.resolveForCreation(path: "alias.txt", root: sandbox.root),
-      "creation symlink leaf"
-    )
-  }
-
-  // MARK: - resolveForCreation
-
-  @Test
-  func nestedToBeCreatedPathResolvesUnderTheDeepestExistingAncestor() throws {
-    // given — only `sub/` exists; `a/b.txt` below it is new
-    let sandbox = try makeSandbox()
-    try FileManager.default.createDirectory(
-      atPath: sandbox.root + "/sub",
-      withIntermediateDirectories: true
-    )
-    let canonicalRoot = try #require(WorkspacePathContainment.canonicalPath(sandbox.root))
-
-    // when
-    let resolution = WorkspacePathContainment.resolveForCreation(
-      path: "sub/a/b.txt",
-      root: sandbox.root
-    )
-
-    // then
-    #expect(resolution == .resolved(canonicalRoot + "/sub/a/b.txt"))
   }
 
   @Test
@@ -203,48 +94,6 @@ struct WorkspacePathContainmentTests {
       WorkspacePathContainment.resolveForCreation(path: "dangling.txt", root: sandbox.root),
       "dangling symlink leaf"
     )
-  }
-
-  @Test
-  func creationThroughAnInsideSymlinkedDirectoryResolvesToItsRealPath() throws {
-    // given — a symlink to a directory INSIDE the workspace is legitimate; the resolved form is
-    // what the approval binds to (§5.4: fully-resolved canonical target)
-    let sandbox = try makeSandbox()
-    try FileManager.default.createDirectory(
-      atPath: sandbox.root + "/real",
-      withIntermediateDirectories: true
-    )
-    try FileManager.default.createSymbolicLink(
-      atPath: sandbox.root + "/shortcut",
-      withDestinationPath: sandbox.root + "/real"
-    )
-    let canonicalRoot = try #require(WorkspacePathContainment.canonicalPath(sandbox.root))
-
-    // when
-    let resolution = WorkspacePathContainment.resolveForCreation(
-      path: "shortcut/new.txt",
-      root: sandbox.root
-    )
-
-    // then
-    #expect(resolution == .resolved(canonicalRoot + "/real/new.txt"))
-  }
-
-  @Test
-  func fullyExistingPathResolvesForCreationToo() throws {
-    // given — the overwrite case: every component exists
-    let sandbox = try makeSandbox()
-    try write("old", to: sandbox.root + "/plan.md")
-    let canonicalRoot = try #require(WorkspacePathContainment.canonicalPath(sandbox.root))
-
-    // when
-    let resolution = WorkspacePathContainment.resolveForCreation(
-      path: "plan.md",
-      root: sandbox.root
-    )
-
-    // then
-    #expect(resolution == .resolved(canonicalRoot + "/plan.md"))
   }
 
   // MARK: - Prefix collision

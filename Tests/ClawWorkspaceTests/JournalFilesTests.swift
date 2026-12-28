@@ -27,11 +27,9 @@ struct JournalFilesTests {
     try files.append(day: day, text: "Later result")
     let successiveAppends = try Data(contentsOf: target)
     // then
-    #expect(afterFirstAppend[ownerEditedText.utf8.count] == 0x0A)
-    #expect(successiveAppends[afterFirstAppend.count] == 0x0A)
-    #expect(
-      files.load(day: day).text.split(separator: "\n")
-        == [Substring(ownerEditedText), "First decision", "Later result"]
+    try #require(afterFirstAppend == Data((ownerEditedText + "\nFirst decision").utf8))
+    try #require(
+      successiveAppends == Data((ownerEditedText + "\nFirst decision\nLater result").utf8)
     )
     let addition = String(
       repeating: "x",
@@ -45,16 +43,14 @@ struct JournalFilesTests {
     #expect(try Data(contentsOf: target) == successiveAppends)
     try files.append(day: day, text: addition)
     let afterAppend = try Data(contentsOf: target)
-    let beforeRefusedAppend = afterAppend
     #expect(throws: JournalFileError.overCap) {
       try files.append(day: day, text: "я")
     }
 
     // then
-    #expect(afterAppend.starts(with: successiveAppends))
-    #expect(afterAppend[successiveAppends.count] == 0x0A)
-    #expect(afterAppend.count == JournalLimits.dayFileBytes)
-    #expect(try Data(contentsOf: target) == beforeRefusedAppend)
+    try #require(afterAppend.count == JournalLimits.dayFileBytes)
+    #expect(afterAppend.starts(with: successiveAppends + Data([0x0A])))
+    #expect(try Data(contentsOf: target) == afterAppend)
     #expect(files.load(day: day).outcome == .present)
     let attributes = try FileManager.default.attributesOfItem(atPath: target.path)
     #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
@@ -165,5 +161,4 @@ struct JournalFilesTests {
     // then
     #expect(files.load(day: day).text == String(repeating: "Note\n", count: 32))
   }
-
 }

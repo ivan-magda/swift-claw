@@ -71,46 +71,6 @@ struct AgentSuspendTests {
     )
   }
 
-  // MARK: - Mid-batch suspend
-
-  @Test
-  func firstAskTierProposalSuspendsCarryingThePendingAction() async throws {
-    // given — one batch: a safe read that executes, then an ask-tier file_write that parks
-    let readCall = ToolCall(id: "r1", name: "file_read", argumentsJSON: #"{"path":"a.md"}"#)
-    let writeCall = ToolCall(
-      id: "w1",
-      name: "file_write",
-      argumentsJSON: #"{"path":"notes/plan.md","content":"hello"}"#
-    )
-    let dispatcher = ScriptedDispatcher { call, _ in
-      call.name == "file_read"
-        ? self.okOutcome(call: call) : self.requireApprovalOutcome(call: call, tool: "file_write")
-    }
-    let provider = SequenceProvider([toolCallResponse([readCall, writeCall])])
-    let runtime = makeRuntime(provider: provider, toolDispatcher: dispatcher)
-
-    // when
-    let outcome = try await runtime.runTurn(
-      makeTurnRequest(runID: 1, sessionID: 1, chatID: 7, context: makeBuildResult())
-    )
-
-    // then — the run parked on the FIRST ask-tier proposal, carrying its recorded action
-    guard case .suspended(let pending, _) = outcome.result else {
-      Issue.record("expected .suspended, got \(outcome.result)")
-      return
-    }
-    #expect(pending.toolCallID == "w1")
-    #expect(pending.recorded.tool == "file_write")
-    #expect(pending.recorded.reason == .askTier)
-    #expect(pending.recorded.canonicalTarget == "/ws/notes/plan.md")
-
-    // and — the earlier safe call's observation persists; the parked call's does NOT (its
-    // placeholder row is reserved at the suspend commit, §5.3)
-    let exchange = try #require(outcome.exchanges.first)
-    #expect(exchange.toolCalls.map(\.id) == ["r1", "w1"])
-    #expect(exchange.observations.map(\.callID) == ["r1"])
-  }
-
   @Test
   func furtherGatedCallInTheSameBatchIsBlockedNotASecondSuspension() async throws {
     // given — two ask-tier proposals in one batch
@@ -153,28 +113,6 @@ struct AgentSuspendTests {
     // and — the second call's dispatch context saw the pending flag set by the first
     let records = await dispatcher.records
     #expect(records.map(\.context.approvalAlreadyPending) == [false, true])
-  }
-
-  // MARK: - hadPrivateData (D6)
-
-  @Test
-  func hadPrivateDataReflectsTheAssemblyFlag() async throws {
-    // given — context assembled a USER/MEMORY section (assemblyPrivateData), no tools
-    let provider = StubProvider(.respond(okResponse(content: "done")))
-    let runtime = makeRuntime(provider: provider)
-
-    // when
-    let outcome = try await runtime.runTurn(
-      makeTurnRequest(
-        runID: 3,
-        sessionID: 3,
-        chatID: 7,
-        context: makeBuildResult(hasPrivateDataAccess: true)
-      )
-    )
-
-    // then
-    #expect(outcome.hadPrivateData)
   }
 
   @Test

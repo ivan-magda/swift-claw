@@ -157,11 +157,6 @@ func executionRequest(
   )
 }
 
-func permissions(_ url: URL) throws -> Int {
-  let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-  return try #require((attributes[.posixPermissions] as? NSNumber)?.intValue)
-}
-
 struct BackendFixture {
   let root: URL
   let settings: ExecSandboxSettings

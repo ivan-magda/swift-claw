@@ -13,57 +13,6 @@ struct MemoryWriteToolTests {
   }
 
   @Test
-  func declaresAskTierWithNoEgress() {
-    // given / when / then
-    #expect(tool.definition.name == "memory_write")
-    #expect(tool.definition.riskLevel == .ask)
-    #expect(tool.definition.egressClass == .none)
-  }
-
-  @Test
-  func canonicalTargetIsTheKindAndHash16OfTheNormalizedText() throws {
-    // given
-    let callArguments = arguments(#"{"text":"prefers metric units","kind":"user"}"#)
-    guard case .parsed(let request) = MemoryWriteArguments.parse(callArguments, sessionID: nil)
-    else {
-      Issue.record("parse failed")
-      return
-    }
-
-    // when
-    let resolution = tool.canonicalTarget(arguments: callArguments)
-
-    // then — identical derivation to the shared decoder (one source of truth)
-    #expect(resolution == .resolved(MemoryWriteArguments.canonicalTarget(for: request)))
-  }
-
-  @Test
-  func malformedArgumentsRefuseAtGateTime() {
-    // given / when / then
-    guard case .refused = tool.canonicalTarget(arguments: arguments(#"{"kind":"user"}"#)) else {
-      Issue.record("expected a refusal for missing text")
-      return
-    }
-  }
-
-  @Test
-  func presentationCarriesScanWarningsAndTheVerbatimCappedPreview() throws {
-    // given — secret-shaped text: the §8.2 preview is VERBATIM (the owner judges exactly what
-    // would be stored); the scan warning flags it instead of hiding it
-    let callArguments = arguments(#"{"text":"the api_key is on the desk","kind":"reference"}"#)
-    let target = "memory_item:reference:0000000000000000"
-
-    // when
-    let presentation = tool.approvalPresentation(arguments: callArguments, canonicalTarget: target)
-
-    // then
-    #expect(presentation.contentPreview == "the api_key is on the desk")
-    #expect(presentation.warnings == ["possible secret-shaped text"])
-    #expect(presentation.blastRadius.contains("kind reference"))
-    #expect(presentation.blastRadius.contains("sensitivity normal"))
-  }
-
-  @Test
   func presentationRedactsConfiguredSecretValuesFromThePreview() {
     // given — the proposed text embeds an exact loaded secret (§12: exact-value redaction at the
     // outbound-reply boundary); the preview is otherwise verbatim

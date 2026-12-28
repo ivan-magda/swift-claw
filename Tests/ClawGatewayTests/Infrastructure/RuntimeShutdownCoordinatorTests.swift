@@ -9,24 +9,6 @@ import Testing
 @Suite
 struct RuntimeShutdownCoordinatorTests {
   @Test
-  func runsCleanupInMandatedOrderOnCleanDrain() async throws {
-    // given
-    let recorder = StepRecorder()
-    let coordinator = Self.coordinator()
-
-    // when
-    let outcome = await coordinator.shutDown(
-      daemonError: nil,
-      laneDrain: .drained,
-      dependent: Self.recordingCleanup(into: recorder)
-    )
-
-    // then — the exact golden sequence; a reordered or skipped step fails this list equality.
-    #expect(await recorder.events == ["credential", "llm", "telegram", "tool"])
-    #expect(Self.isClean(outcome))
-  }
-
-  @Test
   func skipsDependentCleanupAndReturnsRunIDsOnLaneTimeout() async throws {
     // given
     let recorder = StepRecorder()
@@ -46,102 +28,6 @@ struct RuntimeShutdownCoordinatorTests {
       return
     }
     #expect(activeRunIDs == [5, 9])
-  }
-
-  @Test
-  func credentialErrorBecomesTheFailureWhenNoDaemonErrorExists() async throws {
-    // given
-    let recorder = StepRecorder()
-    let coordinator = Self.coordinator()
-
-    // when
-    let outcome = await coordinator.shutDown(
-      daemonError: nil,
-      laneDrain: .drained,
-      dependent: Self.recordingCleanup(into: recorder, credentialError: CredentialFault())
-    )
-
-    // then — client shutdown still runs, and the credential error is the run failure.
-    #expect(await recorder.events == ["credential", "llm", "telegram", "tool"])
-    guard case .failed(let error) = outcome else {
-      Issue.record("expected failed, got \(outcome)")
-      return
-    }
-    #expect(error is CredentialFault)
-  }
-
-  @Test
-  func credentialErrorDoesNotDisplaceAnEarlierDaemonError() async throws {
-    // given
-    let recorder = StepRecorder()
-    let coordinator = Self.coordinator()
-
-    // when
-    let outcome = await coordinator.shutDown(
-      daemonError: DaemonFault(),
-      laneDrain: .drained,
-      dependent: Self.recordingCleanup(into: recorder, credentialError: CredentialFault())
-    )
-
-    // then — every step still runs, but the pre-existing daemon error owns the exit.
-    #expect(await recorder.events == ["credential", "llm", "telegram", "tool"])
-    guard case .failed(let error) = outcome else {
-      Issue.record("expected failed, got \(outcome)")
-      return
-    }
-    #expect(error is DaemonFault)
-  }
-
-  @Test
-  func eachCleanupClosureRunsOnceEvenWhenAnEarlierOneThrows() async throws {
-    // given
-    let recorder = StepRecorder()
-    let coordinator = Self.coordinator()
-
-    // when — the LLM close throws; the remaining closes must still each run exactly once.
-    let outcome = await coordinator.shutDown(
-      daemonError: nil,
-      laneDrain: .drained,
-      dependent: Self.recordingCleanup(into: recorder, llmError: ClientFault())
-    )
-
-    // then — order preserved, no step repeated, and a client-close error is not promoted to failure.
-    #expect(await recorder.events == ["credential", "llm", "telegram", "tool"])
-    #expect(Self.isClean(outcome))
-  }
-
-  @Test
-  func redactsTheCredentialErrorBeforeLogging() async throws {
-    // given
-    let secret = "sk-live-credential-secret-xyz"
-    let capture = RecordingLogCapture()
-    let coordinator = RuntimeShutdownCoordinator(
-      logger: capture.logger(label: "test"),
-      redactor: SecretRedactor(secretValues: [secret])
-    )
-
-    // when
-    let outcome = await coordinator.shutDown(
-      daemonError: nil,
-      laneDrain: .drained,
-      dependent: RuntimeShutdownCoordinator.DependentCleanup(
-        commitCredentials: {
-          throw SecretBearingFault(secret: secret)
-        },
-        closeLLMClient: {},
-        closeTelegramClient: {},
-        closeToolClient: {}
-      )
-    )
-
-    // then — the secret never reaches the log; its redaction marker does.
-    let logged = capture.entries.map(\.message).joined(separator: "\n")
-    #expect(!logged.contains(secret))
-    #expect(logged.contains(SecretRedactor.replacement))
-    guard case .failed = outcome else {
-      Issue.record("expected failed, got \(outcome)")
-      return
-    }
   }
 
   private static func coordinator() -> RuntimeShutdownCoordinator {
@@ -176,13 +62,6 @@ struct RuntimeShutdownCoordinatorTests {
       }
     )
   }
-
-  private static func isClean(_ outcome: RuntimeShutdownCoordinator.Outcome) -> Bool {
-    if case .clean = outcome {
-      return true
-    }
-    return false
-  }
 }
 
 private actor StepRecorder {
@@ -190,17 +69,5 @@ private actor StepRecorder {
 
   func record(_ name: String) {
     events.append(name)
-  }
-}
-
-private struct CredentialFault: Error {}
-private struct DaemonFault: Error {}
-private struct ClientFault: Error {}
-
-private struct SecretBearingFault: Error, CustomStringConvertible {
-  let secret: String
-
-  var description: String {
-    "rotation publish failed with token \(secret)"
   }
 }

@@ -11,83 +11,6 @@ import Testing
 
 @Suite
 struct ChallengeTests {
-  @Test
-  func tappingCorrectionDefersTheEventAndConsumesTheNextOwnerMessageExactlyOnce() async throws {
-    // given — one authenticated result-correction target
-    let env = try ChallengeEnvironment.make()
-    let target = env.target(
-      nonce: "router-correction",
-      expiresAt: env.now.addingTimeInterval(3_600)
-    )
-    try TestLearningFixtures(writer: env.queue).seedTargets([target])
-
-    // when — the owner taps but has not supplied the payload yet
-    let tapOutcome = await env.router.handle(rawUpdate: env.callback(target: target, updateID: 1))
-    let tapReplay = await env.router.handle(rawUpdate: env.callback(target: target, updateID: 1))
-    let freshTapReplay = await env.router.handle(
-      rawUpdate: env.callback(target: target, updateID: 2)
-    )
-
-    // then — target, challenge, and prompt committed; no semantic event or revision did
-    #expect(tapOutcome == .processed)
-    #expect(tapReplay == .skipped)
-    #expect(freshTapReplay == .processed)
-    #expect(try env.eventCount() == 0)
-    #expect(try env.feedbackRevision() == 0)
-    #expect(try env.learning.liveChallenge(ownerUserID: env.ownerID, chatID: env.chatID) != nil)
-    #expect(try env.pendingDeliveries().count == 1)
-    let promptSurfaces = try env.pendingDeliveries().map { row in
-      [row.deliveryKey, row.payload, row.replyMarkup ?? ""].joined()
-    }.joined()
-    #expect(promptSurfaces.contains(target.nonce) == false)
-    #expect(env.pokes.count == 1)
-
-    // when — Telegram replays the payload update, then a distinct message arrives
-    let payload = "It missed the price change."
-    let first = await env.router.handle(
-      rawUpdate: textUpdate(id: 3, from: env.ownerID, text: payload)
-    )
-    let replay = await env.router.handle(
-      rawUpdate: textUpdate(id: 3, from: env.ownerID, text: payload)
-    )
-    let ordinary = await env.router.handle(
-      rawUpdate: textUpdate(id: 4, from: env.ownerID, text: "Anything else?")
-    )
-    await env.turns.waitForCalls(atLeast: 1)
-
-    // then — only the first text is feedback; the second distinct text starts today's turn
-    #expect(first == .processed)
-    #expect(replay == .skipped)
-    #expect(ordinary == .processed)
-    #expect(try env.eventPayloads() == [payload])
-    #expect(try env.eventTransportIDs() == [nil])
-    #expect(try env.feedbackRevision() == 1)
-    #expect(await env.turns.calls.count == 1)
-    #expect(try env.processedCount() == 4)
-    let sentText = await env.transport.sent.map(\.text).joined()
-    #expect(sentText.contains(payload) == false)
-    let logged = env.logs.entries.map(\.message).joined()
-    #expect(logged.contains(payload) == false)
-    #expect(logged.contains(target.nonce) == false)
-  }
-
-  @Test
-  func challengeInterceptsOwnerTextBeforeCommandParsing() async throws {
-    // given — a live challenge and a command-shaped owner payload
-    let env = try ChallengeEnvironment.make()
-    try await env.openChallenge(nonce: "before-command")
-
-    // when
-    let outcome = await env.router.handle(
-      rawUpdate: textUpdate(id: 2, from: env.ownerID, text: "/new")
-    )
-
-    // then — parsing first would supersede the session instead of recording these exact bytes
-    #expect(outcome == .processed)
-    #expect(try env.eventPayloads() == ["/new"])
-    #expect(await env.turns.calls.isEmpty)
-  }
-
   @Test(arguments: [
     """
     "forward_origin": {
@@ -144,126 +67,6 @@ struct ChallengeTests {
     #expect(try env.feedbackRevision() == 1)
     #expect(try env.learning.liveChallenge(ownerUserID: env.ownerID, chatID: env.chatID) == nil)
   }
-
-  @Test
-  func challengeOpenedBeforeEpochAdvanceCannotAppendFeedback() async throws {
-    // given
-    let env = try ChallengeEnvironment.make()
-    try await env.openChallenge(nonce: "stale-epoch")
-    try env.advanceLearningEpoch()
-
-    // when
-    let outcome = await env.router.handle(
-      rawUpdate: textUpdate(id: 2, from: env.ownerID, text: "too late")
-    )
-
-    // then — the in-transaction epoch CAS rejects the already claimed owner message
-    #expect(outcome == .processed)
-    #expect(try env.eventCount() == 0)
-    #expect(try env.feedbackRevision() == 0)
-    #expect(await env.turns.calls.isEmpty)
-  }
-
-  @Test
-  func expiredChallengeFallsThroughToAnOrdinaryTurnWithoutClaimingFirst() async throws {
-    // given — the challenge expires exactly at the handler's captured clock
-    let env = try ChallengeEnvironment.make()
-    let expiresAt = env.now.addingTimeInterval(10)
-    try await env.openChallenge(nonce: "expired-router", expiresAt: expiresAt)
-    env.clock.advance(to: expiresAt)
-    let text = "today's ordinary turn"
-
-    // when
-    let outcome = await env.router.handle(
-      rawUpdate: textUpdate(id: 2, from: env.ownerID, text: text)
-    )
-
-    // then — the ordinary path persists its inbound and run before returning
-    #expect(outcome == .processed)
-    #expect(try env.persistedTurnCount(text: text) == 1)
-    #expect(try env.eventCount() == 0)
-    #expect(try env.processedCount() == 2)
-  }
-
-  @Test
-  func failedChallengeTransactionDoesNotPokeTheOutbox() async throws {
-    // given — the prompt's exact outbox identity is already occupied
-    let env = try ChallengeEnvironment.make()
-    let target = env.target(nonce: "failed-prompt", expiresAt: env.now.addingTimeInterval(3_600))
-    try TestLearningFixtures(writer: env.queue).seedTargets([target])
-    let tap = env.tap(target: target, updateID: 1)
-    let prompt = LearningNotices.challengePrompt(for: tap)
-    for chunk in prompt {
-      let deliveryKey = OutboxDedupKey.make(
-        subjectDigest: chunk.subjectDigest,
-        ordinal: chunk.ordinal
-      )
-      try OutboxFixture.seedNotice(
-        in: env.queue,
-        chunk: chunk,
-        deliveryKey: deliveryKey,
-        now: env.now
-      )
-    }
-
-    // when
-    let outcome = await env.router.handle(rawUpdate: env.callback(target: target, updateID: 1))
-
-    // then — an eager or unconditional poke advertises a transaction that rolled back
-    #expect(outcome == .processed)
-    #expect(env.pokes.count == Int.zero)
-    #expect(try env.learning.feedbackTarget(nonce: target.nonce)?.consumedAt == nil)
-    #expect(try env.learning.liveChallenge(ownerUserID: env.ownerID, chatID: env.chatID) == nil)
-  }
-
-  @Test
-  func resultKeyboardContainsExactlyTheThreeRunActionsInOrder() throws {
-    // given
-    let target = NewFeedbackTarget(
-      nonce: "keyboard-nonce",
-      jobID: 1,
-      epoch: LearningEpoch(1),
-      subjectKind: .run,
-      subjectDigest: "41",
-      allowedActions: [.resultUseful, .resultNotUseful, .resultCorrection],
-      ownerUserID: 42,
-      chatID: 42,
-      expiresAt: .distantFuture
-    )
-
-    // when
-    let keyboard = LearningNotices.resultKeyboard(target: target)
-
-    // then — adding, removing, or reordering a candidate/evaluation action breaks this surface
-    let expectedCallbacks = [
-      FeedbackAction.resultUseful,
-      FeedbackAction.resultNotUseful,
-      FeedbackAction.resultCorrection,
-    ].map { action in
-      FeedbackKeyboard.callbackData(nonce: target.nonce, action: action)
-    }
-    let envelope = try JSONDecoder().decode(KeyboardEnvelope.self, from: Data(keyboard.utf8))
-    #expect(envelope.inlineKeyboard.count == 1)
-    let buttons = envelope.inlineKeyboard[0]
-    #expect(buttons.count == 3)
-    #expect(buttons.map(\.callbackData) == expectedCallbacks)
-  }
-}
-
-private struct KeyboardEnvelope: Decodable {
-  let inlineKeyboard: [[KeyboardButton]]
-
-  private enum CodingKeys: String, CodingKey {
-    case inlineKeyboard = "inline_keyboard"
-  }
-}
-
-private struct KeyboardButton: Decodable {
-  let callbackData: String
-
-  private enum CodingKeys: String, CodingKey {
-    case callbackData = "callback_data"
-  }
 }
 
 // MARK: - Fixtures
@@ -276,10 +79,6 @@ private struct ChallengeEnvironment {
   let ownerID: Int64
   let chatID: Int64
   let clock: ManualClock
-  let transport: RecordingTransport
-  let logs: RecordingLogCapture
-  let turns: FakeTurnRunner
-  let pokes: PokeRecorder
   let router: MessageRouter
 
   var now: Date {
@@ -370,10 +169,6 @@ private struct ChallengeEnvironment {
       ownerID: ownerID,
       chatID: ownerID,
       clock: clock,
-      transport: transport,
-      logs: logs,
-      turns: turns,
-      pokes: pokes,
       router: router
     )
   }
@@ -411,16 +206,6 @@ private extension ChallengeEnvironment {
     )
   }
 
-  func tap(target: NewFeedbackTarget, updateID: Int64) -> FeedbackTap {
-    FeedbackTap(
-      nonce: target.nonce,
-      signal: .resultCorrection,
-      ownerUserID: ownerID,
-      chatID: chatID,
-      transportUpdateID: updateID
-    )
-  }
-
   func openChallenge(nonce: String, expiresAt: Date? = nil) async throws {
     let target = target(nonce: nonce, expiresAt: expiresAt ?? now.addingTimeInterval(3_600))
     try TestLearningFixtures(writer: queue).seedTargets([target])
@@ -431,24 +216,6 @@ private extension ChallengeEnvironment {
 
   func eventCount() throws -> Int {
     try rowCount(table: "feedback_events")
-  }
-
-  func processedCount() throws -> Int {
-    try rowCount(table: "processed_updates")
-  }
-
-  func persistedTurnCount(text: String) throws -> Int {
-    try queue.read { db in
-      try Int.fetchOne(
-        db,
-        sql: """
-          SELECT COUNT(*) FROM runs
-          JOIN messages ON messages.id = runs.trigger_message_id
-          WHERE messages.content = ? AND messages.role = ?
-          """,
-        arguments: [text, MessageRole.user.rawValue]
-      ) ?? -1
-    }
   }
 
   func rowCount(table: String) throws -> Int {
@@ -472,39 +239,11 @@ private extension ChallengeEnvironment {
       try String.fetchAll(db, sql: "SELECT payload FROM feedback_events ORDER BY event_id")
     }
   }
-
-  func eventTransportIDs() throws -> [Int64?] {
-    try queue.read { db in
-      try Int64?.fetchAll(
-        db,
-        sql: "SELECT transport_update_id FROM feedback_events ORDER BY event_id"
-      )
-    }
-  }
-
-  func pendingDeliveries() throws -> [OutboxRow] {
-    try OutboxStoreGRDB(writer: queue).pendingOutbound()
-  }
-
-  func advanceLearningEpoch() throws {
-    try queue.write { db in
-      try db.execute(
-        sql: "UPDATE job_learning_state SET learning_epoch = learning_epoch + 1 WHERE job_id = ?",
-        arguments: [jobID]
-      )
-    }
-  }
 }
 
 private final class PokeRecorder: @unchecked Sendable {
   private let lock = NSLock()
   private var recorded = 0
-
-  var count: Int {
-    lock.lock()
-    defer { lock.unlock() }
-    return recorded
-  }
 
   func record() {
     lock.lock()

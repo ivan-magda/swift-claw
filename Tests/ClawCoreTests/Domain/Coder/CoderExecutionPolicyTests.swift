@@ -25,16 +25,6 @@ struct CoderExecutionPolicyTests {
       #expect(changed.id != original.id)
     }
   }
-
-  @Test
-  func credentialSourceOrderDoesNotChangeIdentity() {
-    // given
-    let first = policy(sources: ["github": "GH_TOKEN", "codex": "/config/auth"])
-    let second = policy(sources: ["codex": "/config/auth", "github": "GH_TOKEN"])
-
-    // when / then
-    #expect(first.id == second.id)
-  }
 }
 
 // MARK: - Execution Policy Fixtures

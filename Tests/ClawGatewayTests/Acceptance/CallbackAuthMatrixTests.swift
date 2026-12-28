@@ -54,9 +54,6 @@ struct CallbackAuthMatrixTests {
       }
     )
     #expect(try grantAudited(harness) == false)
-    // A4 toast spy — the RecordingTransport recording Task 21 Step 5 added. Toasts are the
-    // SECONDARY proof; the persisted rows above are primary.
-    await harness.transport.waitForAnswers(atLeast: 1)
     #expect(await harness.transport.answeredCallbacks.isEmpty == false)
   }
 
@@ -136,11 +133,9 @@ struct CallbackAuthMatrixTests {
     _ = await harness.router.handle(
       rawUpdate: callbackUpdate(id: 2, from: 7, data: approveData(approval.nonce))
     )
-    _ = try #require(
-      await pollUntilTrue {
-        try fetchApprovals(databasePath: harness.databasePath).first?.state
-          == ApprovalState.approved.rawValue
-      }
+    try #require(
+      try fetchApprovals(databasePath: harness.databasePath).first?.state
+        == ApprovalState.approved.rawValue
     )
 
     // when — the owner taps the SAME nonce again (the nonce is never consumed/deleted)
@@ -178,11 +173,9 @@ struct CallbackAuthMatrixTests {
 
     // then — the approve CAS sees an expired row and routes to the deny path: EXPIRED → run FAILED,
     // audited approval_denied/expired; the recorded args never execute
-    _ = try #require(
-      await pollUntilTrue {
-        try fetchApprovals(databasePath: harness.databasePath).first?.state
-          == ApprovalState.expired.rawValue
-      }
+    try #require(
+      try fetchApprovals(databasePath: harness.databasePath).first?.state
+        == ApprovalState.expired.rawValue
     )
     _ = try #require(
       await pollUntilTrue {
@@ -223,11 +216,9 @@ struct CallbackAuthMatrixTests {
 
     // then — the approve guard commits PENDING → REJECTED / stale_policy; run FAILED; neither the
     // originally-recorded target nor the re-proposed variant is ever written
-    _ = try #require(
-      await pollUntilTrue {
-        try fetchApprovals(databasePath: harness.databasePath).first?.state
-          == ApprovalState.rejected.rawValue
-      }
+    try #require(
+      try fetchApprovals(databasePath: harness.databasePath).first?.state
+        == ApprovalState.rejected.rawValue
     )
     _ = try #require(
       await pollUntilTrue {
@@ -264,11 +255,9 @@ struct CallbackAuthMatrixTests {
     )
 
     // then — recomputed policy_version ≠ stored → REJECTED / stale_policy; no write
-    _ = try #require(
-      await pollUntilTrue {
-        try fetchApprovals(databasePath: harness.databasePath).first?.state
-          == ApprovalState.rejected.rawValue
-      }
+    try #require(
+      try fetchApprovals(databasePath: harness.databasePath).first?.state
+        == ApprovalState.rejected.rawValue
     )
     #expect(FileManager.default.fileExists(atPath: approval.canonicalTarget) == false)
     let audits = try harness.auditRows()

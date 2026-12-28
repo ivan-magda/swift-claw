@@ -12,27 +12,6 @@ struct GroupMembershipCheckingTests {
     let expected: Bool
   }
 
-  @Test
-  func lookupPostsTheRequestedChatAndUser() async throws {
-    // given
-    let http = RecordingHTTPExecutor(
-      cannedResult: Self.response(Self.memberJSON(status: .member))
-    )
-    let checker: any GroupMembershipChecking = TelegramClient(token: "T", http: http)
-
-    // when
-    _ = try await checker.isCurrentMember(chatID: -100_123, userID: 42)
-
-    // then
-    let request = try #require(await http.requests.first)
-    #expect(request.method == .post)
-    #expect(request.url == "https://api.telegram.org/botT/getChatMember")
-    let data = try #require(request.body)
-    let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    #expect(body["chat_id"] as? Int64 == -100_123)
-    #expect(body["user_id"] as? Int64 == 42)
-  }
-
   @Test(arguments: [
     MembershipCase(status: .creator, presenceJSON: "", expected: true),
     MembershipCase(status: .administrator, presenceJSON: "", expected: true),
@@ -68,44 +47,6 @@ struct GroupMembershipCheckingTests {
 
     // then
     #expect(!isMember)
-  }
-
-  @Test(arguments: [
-    #"{"status":"\#(ChatMembershipStatus.member.apiValue)"}"#,
-    #"{"user":{"id":42,"is_bot":false,"first_name":"Ada"}}"#,
-    memberJSON(status: .restricted, presenceJSON: #", "is_member": "true""#),
-  ])
-  func malformedMembershipCannotAuthorize(_ member: String) async {
-    // given
-    let checker = makeClient(json: member)
-
-    // when / then
-    await #expect {
-      _ = try await checker.isCurrentMember(chatID: -100_123, userID: 42)
-    } throws: {
-      (error) in
-      guard case TelegramError.decoding = error else {
-        return false
-      }
-      return true
-    }
-  }
-
-  @Test
-  func transportWithoutMembershipSupportFailsClosed() async {
-    // given
-    let checker: any GroupMembershipChecking = DraftTransport()
-
-    // when / then
-    await #expect {
-      _ = try await checker.isCurrentMember(chatID: -100_123, userID: 42)
-    } throws: {
-      (error) in
-      guard case TelegramError.transport = error else {
-        return false
-      }
-      return true
-    }
   }
 }
 

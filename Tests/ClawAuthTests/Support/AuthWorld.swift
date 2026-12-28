@@ -154,7 +154,6 @@ final class ScriptedCatalog: ChatGPTModelCatalogFetching {
 
   let outcome: Outcome
   let log: AuthEffectLog
-  let seenAuthorization = Mutex<LLMRequestAuthorization?>(nil)
 
   init(outcome: Outcome, log: AuthEffectLog) {
     self.outcome = outcome
@@ -163,35 +162,11 @@ final class ScriptedCatalog: ChatGPTModelCatalogFetching {
 
   func fetch(authorization: LLMRequestAuthorization) async throws -> [ChatGPTCatalogModel] {
     log.record(.catalogFetched)
-    seenAuthorization.withLock { seen in
-      seen = authorization
-    }
     switch outcome {
     case .models(let models):
       return models
     case .failure(let failure):
       throw failure
-    }
-  }
-}
-
-/// A reference slot for the catalog spy `AuthWorld.workflow()` builds, so the value-type world can
-/// expose what the catalog fetch saw without becoming non-copyable.
-final class CatalogSpyBox: @unchecked Sendable {
-  private let lock = NSLock()
-  private var catalog: ScriptedCatalog?
-
-  func set(_ value: ScriptedCatalog) {
-    lock.lock()
-    defer { lock.unlock() }
-    catalog = value
-  }
-
-  var seenAuthorization: LLMRequestAuthorization? {
-    lock.lock()
-    defer { lock.unlock() }
-    return catalog?.seenAuthorization.withLock {
-      $0
     }
   }
 }
@@ -295,7 +270,6 @@ struct AuthWorld: Sendable {
 
   var environment: [String: String]
   var configuredModel: String?
-  var configuredReasoningEffort: LLMReasoningEffort?
   var lockFailure: AuthMutationLockFailure?
   /// The real `flock` adapter when a test is about contention; the scripted lock otherwise.
   var mutationLock: (any AuthMutationLocking)?
@@ -308,7 +282,6 @@ struct AuthWorld: Sendable {
   /// The catalog spy the most recent `loginWorkflow()` or `modelsWorkflow()` wired, so a test can assert what
   /// authorization the catalog fetch was handed without hand-copying the whole construction. A
   /// reference box keeps `AuthWorld` a copyable value while `loginWorkflow()` records into it.
-  private let builtCatalog = CatalogSpyBox()
 
   init(root: URL) {
     self.root = root
@@ -317,11 +290,6 @@ struct AuthWorld: Sendable {
 
   var paths: SecretStatePaths {
     SecretStatePaths(stateRoot: root)
-  }
-
-  /// The authorization the catalog fetch saw in the most recently built login or models workflow.
-  var seenCatalogAuthorization: LLMRequestAuthorization? {
-    builtCatalog.seenAuthorization
   }
 
   /// Loads the store as the owner's disk actually holds it, unrecorded. Read failures remain test
@@ -350,7 +318,6 @@ struct AuthWorld: Sendable {
     let identity = profileID
     let device = deviceOutcome
     let catalog = ScriptedCatalog(outcome: catalogOutcome, log: log)
-    builtCatalog.set(catalog)
     return AuthLoginWorkflow(
       bootstrap: AuthBootstrap(
         stateRoot: root,
@@ -380,23 +347,6 @@ struct AuthWorld: Sendable {
         configuredReasoningEffort: nil
       ),
       makeCredentialStore: makeCredentialStore,
-      wallDate: {
-        AuthFixture.now
-      }
-    )
-  }
-
-  func modelsWorkflow() -> AuthModelsWorkflow {
-    let catalog = ScriptedCatalog(outcome: catalogOutcome, log: log)
-    builtCatalog.set(catalog)
-    return AuthModelsWorkflow(
-      bootstrap: AuthBootstrap(
-        stateRoot: root,
-        configuredModel: configuredModel,
-        configuredReasoningEffort: configuredReasoningEffort
-      ),
-      makeCredentialStore: makeCredentialStore,
-      catalog: catalog,
       wallDate: {
         AuthFixture.now
       }

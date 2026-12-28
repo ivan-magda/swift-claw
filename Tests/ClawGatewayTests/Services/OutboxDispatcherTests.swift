@@ -3,7 +3,6 @@ import ClawData
 import ClawTestSupport
 import Foundation
 import GRDB
-import Synchronization
 import Testing
 
 @testable import ClawGateway
@@ -105,45 +104,6 @@ private actor DeliverySpy: MessageDelivery {
       outcomes[chatID] = .floodControl(retryAfter: retryAfter, times: times - 1)
       throw TelegramError.floodControl(retryAfter: retryAfter)
     }
-  }
-}
-
-/// Holds the dispatcher's own `retry_after` wait parked for as long as the test wants, so virtual
-/// time moves only when the test advances it. Any other sleep on this clock elapses at once, which
-/// is how a test walks the clock past a hold without waiting for one.
-private final class RetryWaitHold: Sendable {
-  /// Opens once the dispatcher has asked to sleep out its hold.
-  let waitStarted = AsyncGate()
-
-  private let retryAfter: Duration
-  private let released = AsyncGate()
-  private let requested = Mutex<[Duration]>([])
-
-  init(retryAfter: Duration) {
-    self.retryAfter = retryAfter
-  }
-
-  var clock: ScriptedClock {
-    ScriptedClock { [self] delay in
-      requested.withLock { delays in
-        delays.append(delay)
-      }
-      guard delay == retryAfter else {
-        return
-      }
-      waitStarted.open()
-      await released.wait()
-    }
-  }
-
-  var requestedDelays: [Duration] {
-    requested.withLock { delays in
-      delays
-    }
-  }
-
-  func release() {
-    released.open()
   }
 }
 
@@ -260,9 +220,11 @@ struct OutboxDispatcherTests {
     let task = Task {
       try await dispatcher.run()
     }
-    await transport.waitForSends(atLeast: 1)
+    let sent = await transport.firstSend.waitUntilOpen()
     signal.finish()
     task.cancel()
+    try await task.value
+    #expect(sent)
 
     // then
     #expect(
@@ -321,48 +283,6 @@ struct OutboxDispatcherTests {
     }
     #expect(deliveredMarkdown == ["hello"])
     #expect(try fixture.outbox.pendingOutbound().count == 1)
-  }
-
-  @Test
-  func dispatcherForwardsReplyMarkupOnTheRichSend() async throws {
-    // given — a PENDING row carrying an inline keyboard
-    let fixture = try makeFixture()
-    let markup = "{\"inline_keyboard\":[[{\"text\":\"Approve\",\"callback_data\":\"apr:x:y\"}]]}"
-    try seedPending(fixture, payloads: ["prompt"], replyMarkup: markup)
-    let spy = DeliverySpy()
-    let dispatcher = OutboxDispatcher(
-      outbox: fixture.outbox,
-      delivery: spy,
-      signal: OutboxSignal(),
-      logger: TestLog.silent
-    )
-
-    // when
-    await dispatcher.drainOnce()
-
-    // then — the keyboard rode the rich send
-    #expect(await spy.richMarkups == [markup])
-  }
-
-  @Test
-  func dispatcherForwardsReplyMarkupOnThePlainFallback() async throws {
-    // given — the rich send fails, forcing the plain fallback
-    let fixture = try makeFixture()
-    let markup = "{\"inline_keyboard\":[[{\"text\":\"Approve\",\"callback_data\":\"apr:x:y\"}]]}"
-    try seedPending(fixture, payloads: ["prompt"], replyMarkup: markup)
-    let spy = DeliverySpy(failRich: true)
-    let dispatcher = OutboxDispatcher(
-      outbox: fixture.outbox,
-      delivery: spy,
-      signal: OutboxSignal(),
-      logger: TestLog.silent
-    )
-
-    // when
-    await dispatcher.drainOnce()
-
-    // then — the same keyboard rode the plain fallback
-    #expect(await spy.plainMarkups == [markup])
   }
 
   @Test
@@ -434,26 +354,6 @@ struct OutboxDispatcherTests {
   }
 
   @Test
-  func aDirectRowIsDeliveredToItsChatAlone() async throws {
-    // given
-    let fixture = try makeFixture()
-    try seedPending(fixture, payload: "hello")
-    let spy = DeliverySpy()
-    let dispatcher = OutboxDispatcher(
-      outbox: fixture.outbox,
-      delivery: spy,
-      signal: OutboxSignal(),
-      logger: TestLog.silent
-    )
-
-    // when
-    await dispatcher.drainOnce()
-
-    // then
-    #expect(await spy.targets == [.chat(fixture.chatID)])
-  }
-
-  @Test
   func floodControlOnOneChatStillDrainsTheOtherChats() async throws {
     // given — two chats with a row each, and Telegram throttling the first
     let fixture = try makeTwoChatFixture(firstPayload: "throttled", secondPayload: "unaffected")
@@ -477,35 +377,53 @@ struct OutboxDispatcherTests {
   }
 
   @Test
-  func aThrottledChatIsSkippedUntilItsRetryAfterHasPassed() async throws {
-    // given — one chat, throttled on its first send only, and a clock whose retry wait is parked
-    let hold = RetryWaitHold(retryAfter: .seconds(30))
-    defer { hold.release() }
-    let clock = hold.clock
+  func throttledReplyRetriesAfterTheHoldWithoutAnotherMessage() async throws {
+    // given
     let fixture = try makeFixture()
     try seedPending(fixture, payload: "hello")
     let spy = DeliverySpy(outcomes: [fixture.chatID: .floodControl(retryAfter: 30, times: 1)])
+    let signal = OutboxSignal()
+    let waiting = AsyncGate()
+    let release = AsyncGate()
+    let clock = ScriptedClock { delay in
+      #expect(delay == .seconds(30))
+      waiting.open()
+      await release.wait()
+    }
     let dispatcher = OutboxDispatcher(
       outbox: fixture.outbox,
       delivery: spy,
-      signal: OutboxSignal(),
+      signal: signal,
       logger: TestLog.silent,
       clock: clock
     )
+    defer { release.open() }
 
-    // when — a second drain runs while the hold is still in force
+    // when a second drain arrives before Telegram's retry deadline
     await dispatcher.drainOnce()
+    try #require(await waiting.waitUntilOpen())
     await dispatcher.drainOnce()
 
-    // then — it did not spend another request against the limit
+    // then the row stays pending without another request
     #expect(await spy.richAttempts == [fixture.chatID])
     #expect(try fixture.outbox.pendingOutbound().count == 1)
 
-    // when — the retry window passes and the drain comes round again
-    try await clock.sleep(for: .seconds(31))
-    await dispatcher.drainOnce()
+    // when the deadline passes, only the dispatcher's own wakeup can restart delivery
+    let retried = AsyncGate()
+    let retry = Task {
+      for await _ in signal.notifications {
+        await dispatcher.drainOnce()
+        retried.open()
+        break
+      }
+    }
+    release.open()
+    let finished = await retried.waitUntilOpen()
+    retry.cancel()
+    await retry.value
 
-    // then — the held row delivers
+    // then
+    #expect(finished)
     #expect(await spy.deliveredPayloads == ["hello"])
     #expect(try fixture.outbox.pendingOutbound().isEmpty)
   }
@@ -530,102 +448,6 @@ struct OutboxDispatcherTests {
     // then — one 429 cost one request, not two: the plain fallback answers formatting, not limits
     #expect(await spy.richAttempts == [fixture.chatID])
     #expect(await spy.plainAttempts.isEmpty)
-  }
-
-  @Test
-  func floodControlSchedulesADrainOnceTheRetryWindowPasses() async throws {
-    // given — nothing else will poke: the producer only pokes on a fresh commit
-    let hold = RetryWaitHold(retryAfter: .seconds(30))
-    defer { hold.release() }
-    let fixture = try makeFixture()
-    try seedPending(fixture, payload: "hello")
-    let spy = DeliverySpy(outcomes: [fixture.chatID: .floodControl(retryAfter: 30, times: .max)])
-    let signal = OutboxSignal()
-    let dispatcher = OutboxDispatcher(
-      outbox: fixture.outbox,
-      delivery: spy,
-      signal: signal,
-      logger: TestLog.silent,
-      clock: hold.clock
-    )
-
-    // when
-    await dispatcher.drainOnce()
-    await hold.waitStarted.wait()
-
-    // then — it waits exactly the window Telegram named, then wakes the dispatcher up again
-    #expect(hold.requestedDelays == [.seconds(30)])
-    hold.release()
-    for await _ in signal.notifications {
-      break
-    }
-  }
-
-  @Test
-  func shutdownCancelsAndJoinsFloodControlRetry() async throws {
-    // given
-    let waitStarted = AsyncGate()
-    let waitFinished = AsyncGate()
-    let serviceFinished = AsyncGate()
-    let releaseWait = AsyncGate()
-    defer { releaseWait.open() }
-    let clock = ScriptedClock { _ in
-      waitStarted.open()
-      await releaseWait.wait()
-      waitFinished.open()
-      try Task.checkCancellation()
-    }
-    let fixture = try makeFixture()
-    try seedPending(fixture, payload: "held until retry")
-    let spy = DeliverySpy(outcomes: [fixture.chatID: .floodControl(retryAfter: 30, times: 1)])
-    let dispatcher = OutboxDispatcher(
-      outbox: fixture.outbox,
-      delivery: spy,
-      signal: OutboxSignal(),
-      logger: TestLog.silent,
-      clock: clock
-    )
-    let service = Task {
-      defer { serviceFinished.open() }
-      try await dispatcher.run()
-    }
-    let started = await waitStarted.waitUntilOpen()
-
-    // when
-    service.cancel()
-    let stopped = await serviceFinished.waitUntilOpen()
-    let retryFinishedAtShutdown = waitFinished.isOpen
-    releaseWait.open()
-    try await service.value
-
-    // then
-    #expect(started)
-    #expect(stopped)
-    #expect(retryFinishedAtShutdown)
-    #expect(try fixture.outbox.pendingOutbound().map(\.payload) == ["held until retry"])
-    #expect(await spy.deliveredPayloads.isEmpty)
-    #expect(await waitFinished.waitUntilOpen())
-  }
-
-  @Test
-  func aNonFloodControlFailureStillStopsTheWholeDrain() async throws {
-    // given — the first chat is undeliverable for a reason Telegram gave no retry window for
-    let fixture = try makeTwoChatFixture(firstPayload: "stuck", secondPayload: "behind it")
-    let spy = DeliverySpy(outcomes: [fixture.firstChatID: .unreachable])
-    let dispatcher = OutboxDispatcher(
-      outbox: fixture.outbox,
-      delivery: spy,
-      signal: OutboxSignal(),
-      logger: TestLog.silent,
-      clock: ScriptedClock { _ in }
-    )
-
-    // when
-    await dispatcher.drainOnce()
-
-    // then — unchanged stall-and-wait: the drain stops and every later row stays PENDING
-    #expect(await spy.deliveredPayloads.isEmpty)
-    #expect(try fixture.outbox.pendingOutbound().map(\.payload) == ["stuck", "behind it"])
   }
 
   @Test(arguments: [

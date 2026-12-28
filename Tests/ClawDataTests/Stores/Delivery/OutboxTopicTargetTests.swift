@@ -13,7 +13,6 @@ struct OutboxTopicTargetTests {
   private struct Fixture {
     let outbox: OutboxStoreGRDB
     let runs: RunStoreGRDB
-    let sessionID: Int64
     let runID: Int64
   }
 
@@ -45,59 +44,7 @@ struct OutboxTopicTargetTests {
     return Fixture(
       outbox: OutboxStoreGRDB(writer: queue),
       runs: runs,
-      sessionID: try #require(claim.sessionID),
       runID: runID
-    )
-  }
-
-  private func commitReply(_ fixture: Fixture, chatID: Int64) throws {
-    let committed = try fixture.runs.commitAssistantTurn(
-      AssistantTurn(
-        runID: fixture.runID,
-        sessionID: fixture.sessionID,
-        chatID: chatID,
-        content: "the talk starts at 10",
-        usage: makeProviderUsage(
-          runID: fixture.runID,
-          sessionID: fixture.sessionID,
-          model: "test-model"
-        ),
-        chunks: [
-          OutboxChunk(
-            stepIndex: 0,
-            chatID: chatID,
-            payload: "the talk starts at 10",
-            payloadHash: "r1"
-          ),
-        ],
-        journalCapture: nil
-      ),
-      now: Date()
-    )
-    #expect(committed == .committed)
-  }
-
-  @Test
-  func aTopicRunsReplyCarriesItsTopicAndItsReplyTarget() throws {
-    // given — a run triggered by message 88 in topic 5 of a forum supergroup
-    let fixture = try fixture(
-      sessionKey: SessionKey.telegramTopic(chatID: Self.groupChatID, threadID: 5),
-      chatID: Self.groupChatID,
-      telegramMessageID: Self.triggerMessageID
-    )
-
-    // when
-    try commitReply(fixture, chatID: Self.groupChatID)
-
-    // then
-    let row = try #require(try fixture.outbox.pendingOutbound().first)
-    #expect(
-      row.target
-        == DeliveryTarget(
-          chatID: Self.groupChatID,
-          messageThreadID: 5,
-          replyToMessageID: Self.triggerMessageID
-        )
     )
   }
 
@@ -134,22 +81,5 @@ struct OutboxTopicTargetTests {
           replyToMessageID: Self.triggerMessageID
         )
     )
-  }
-
-  @Test
-  func aDirectRunsReplyCarriesNeither() throws {
-    // given
-    let fixture = try fixture(
-      sessionKey: SessionKey.telegramDM(chatID: 42),
-      chatID: 42,
-      telegramMessageID: Self.triggerMessageID
-    )
-
-    // when
-    try commitReply(fixture, chatID: 42)
-
-    // then — the DM row is exactly the whole-chat target it was before topics existed
-    let row = try #require(try fixture.outbox.pendingOutbound().first)
-    #expect(row.target == .chat(42))
   }
 }

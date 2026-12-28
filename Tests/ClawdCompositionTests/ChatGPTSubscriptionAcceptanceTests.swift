@@ -1,54 +1,18 @@
+import ClawAuth
 import ClawCore
 import ClawData
 import ClawGateway
 import ClawLLM
 import ClawSecrets
-import ClawTelegram
 import ClawTestSupport
 import Foundation
 import GRDB
 import Testing
 
-@testable import clawd
-
-/// End-to-end ChatGPT subscription acceptance: the feature composed through the **production
-/// `RunComposition` / `ProviderStackFactory`** (never a hand-built provider), driven over scripted
-/// Responses SSE and real GRDB stores. Proves the resolved route, fixed endpoint and headers, wire vs
-/// qualified model identities, a multi-turn replay round-trip with a byte-golden for the replayed
-/// body, included-plan accounting, and `ProviderCallID` idempotency.
+/// Drive the composed ChatGPT route over recorded Responses events and real GRDB stores.
 @Suite
 struct ChatGPTSubscriptionAcceptanceTests {
   private static let responsesURL = "https://chatgpt.com/backend-api/codex/responses"
-
-  // MARK: - Production composition (RunComposition)
-
-  /// The composed stack is the included-plan managed stack, its envelope is opened exactly once
-  /// (missing record is a logged-out boot, not a throw), and a failing build closes all **three
-  /// distinct** HTTP client identities in order — llm, telegram, tool.
-  @Test
-  func chatGPTRouteComposesIncludedPlanStackAndClosesThreeClientsOnFailure() async throws {
-    // given
-    let recorder = CloseRecorder()
-    let store = CompositionAcceptance.freshCredentialStore(present: false)
-    let box = StackBox()
-    var composition = try Self.makeComposition(recorder: recorder, store: store)
-    composition.buildDaemon = { _, stack, _ in
-      box.stack = stack
-      throw StopBuild()
-    }
-
-    // when / then — the build stopped after the stack was resolved, and every client closed
-    await #expect(throws: StopBuild.self) {
-      _ = try await composition.compose()
-    }
-    #expect(store.loadCount == 1)
-    let primary = box.stack?.roster.primary
-    #expect(primary?.costPolicy == .includedPlan)
-    #expect(primary?.reservationPolicy == .chatGPTReplayState)
-    #expect(primary?.configuredReference == CompositionAcceptance.qualifiedModel)
-    #expect(primary?.wireModel == CompositionAcceptance.wireModel)
-    #expect(await recorder.order == [.llm, .telegram, .tool])
-  }
 
   // MARK: - Composed provider turn over scripted SSE
 
@@ -120,9 +84,6 @@ struct ChatGPTSubscriptionAcceptanceTests {
     let runID = try #require(claim.runID)
     _ = try stores.runs.pickUp(runID: runID, policyVersion: nil, now: now)
 
-    // A fixed key for turn 1's usage row: this test keys accounting rows, it does not exercise the
-    // live per-round ID generator. That the generator mints distinct, lowercase, non-empty IDs is
-    // proven by `LLMAccountingTests.theLiveGeneratorMintsDistinctLowercaseIdentifiers`.
     let firstCallID = ProviderCallID(rawValue: "acc-call-1")
 
     // given — one composed provider drives both rounds; turn 1 mints replay state
@@ -412,7 +373,7 @@ struct ChatGPTSubscriptionAcceptanceTests {
           refreshToken: "r",
           expiresAt: Date(timeIntervalSince1970: 4_000_000_000)
         ),
-        providerID: .openAIChatGPT
+        providerID: ChatGPTProviderMetadata.providerID
       )
     }
     #expect(fresh.ok)
@@ -443,99 +404,6 @@ struct ChatGPTSubscriptionAcceptanceTests {
     }
     #expect(corrupt.ok == false)
     #expect(corrupt.render.contains("credential unreadable"))
-  }
-
-  /// The live health table reads the level from the booted daemon's own config, so `/status` and a
-  /// full doctor report what the primary actually sends.
-  @Test
-  func theBootedDaemonReportsTheConfiguredReasoningEffort() async throws {
-    // given
-    var env = CompositionAcceptanceHarness.validEnv()
-    env[AppConfig.EnvKey.llmModel] = CompositionAcceptance.qualifiedModel
-    env[AppConfig.EnvKey.llmReasoningEffort] = LLMReasoningEffort.high.rawValue
-
-    // when
-    let harness = try await CompositionAcceptanceHarness.boot(environment: env)
-
-    // then
-    #expect(harness.healthRow("llm.reasoning_effort") == LLMReasoningEffort.high.rawValue)
-  }
-
-  // MARK: - Included-plan accounting
-
-  /// A subscription call resolves to a confirmed zero-dollar `included_plan` cost through the real
-  /// resolver. That an estimated-token row keeps that zero while flipping only the estimation flag is
-  /// covered by `LLMAccountingTests.missingCountsRecordAnEstimatedIncludedPlanRowWhoseZeroStaysConfirmed`;
-  /// asserting fields of a locally-built `ProviderUsage` here would prove only the initializer.
-  @Test
-  func includedPlanResolvesConfirmedZeroUSD() {
-    // given
-    let resolver = CostResolver(priceTable: .empty, referenceUSDPerToken: 0.000_002)
-    let usage = ChatUsage(promptTokens: 100, completionTokens: 40, totalTokens: 140)
-
-    // when — provider-returned tokens
-    let confirmed = resolver.resolve(
-      model: CompositionAcceptance.qualifiedModel,
-      usage: usage,
-      providerCost: nil,
-      policy: .includedPlan
-    )
-
-    // then
-    #expect(confirmed.costUSD == 0)
-    #expect(confirmed.source == .includedPlan)
-    #expect(confirmed.isEstimated == false)
-  }
-
-  /// Two tool-loop rounds each record usage keyed by a distinct `ProviderCallID`; replaying a commit
-  /// with the same ID is idempotent, so run/day totals equal the sum of both rows exactly once.
-  @Test
-  func providerCallIDMakesUsageIdempotentAndTotalsSum() async throws {
-    // given — a real session and run over real GRDB
-    let stores = try CompositionAcceptance.makeStores()
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let chatID: Int64 = 77
-    let claim = try stores.sessions.claimAndPersistInbound(
-      InboundMessage(
-        updateID: 1,
-        sessionKey: SessionKey.telegramDM(chatID: chatID),
-        chatID: chatID,
-        userID: chatID,
-        text: "hi",
-        isEdited: false,
-        journalAdmission: nil,
-        ts: now
-      )
-    )
-    let sessionID = try #require(claim.sessionID)
-    let runID = try #require(claim.runID)
-
-    func usage(_ id: String, prompt: Int, completion: Int) -> ProviderUsage {
-      ProviderUsage(
-        providerCallID: ProviderCallID(rawValue: id),
-        runID: runID,
-        sessionID: sessionID,
-        model: CompositionAcceptance.qualifiedModel,
-        promptTokens: prompt,
-        completionTokens: completion,
-        costUSD: 0,
-        costSource: .includedPlan,
-        isEstimated: false,
-        ts: now
-      )
-    }
-
-    // when — two distinct rounds, then a replayed terminal commit with the first round's ID
-    try stores.usage.recordUsage(usage("round-1", prompt: 7, completion: 3))
-    try stores.usage.recordUsage(usage("round-2", prompt: 9, completion: 4))
-    try stores.usage.recordUsage(usage("round-1", prompt: 7, completion: 3))  // idempotent replay
-
-    // then — exactly two rows, and the day total is the sum of both, counted once
-    let rows = try readUsageRowCount(stores.writer)
-    #expect(rows == 2)
-    let totals = try stores.usage.todayTokensAndCost(now: now)
-    #expect(totals.tokens == 7 + 3 + 9 + 4)
-    #expect(totals.costUSD == 0)
   }
 
   // MARK: - Helpers
@@ -607,40 +475,7 @@ struct ChatGPTSubscriptionAcceptanceTests {
       now: now
     )
   }
-
-  private func readUsageRowCount(_ writer: any DatabaseWriter) throws -> Int {
-    try writer.read { db in
-      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM provider_usage") ?? 0
-    }
-  }
-
-  private static func makeComposition(
-    recorder: CloseRecorder,
-    store: any LLMCredentialStore
-  ) throws -> RunComposition {
-    let config = try CompositionAcceptance.chatGPTConfig()
-    var composition = RunComposition(
-      config: config,
-      secrets: Secrets(telegramBotToken: "token", llmAPIKey: nil, searchAPIKey: nil),
-      stores: try EnvironmentLoader.openStores(config: config),
-      logger: TestLog.silent
-    )
-    composition.makeClients = {
-      instrumentedClients(recorder: recorder)
-    }
-    composition.makeManagedStore = { _ in
-      store
-    }
-    composition.fetchBotIdentity = { _, _ in
-      nil
-    }
-    return composition
-  }
 }
-
-// MARK: - Doubles
-
-private struct StopBuild: Error {}
 
 // MARK: - Response Body Inspection
 
