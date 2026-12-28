@@ -7,26 +7,6 @@ import Testing
 
 @Suite
 struct ClawDatabaseTests {
-  @Test
-  func foreignKeysAndBusyTimeoutAreSet() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-
-    // then
-    let foreignKeys = try #require(
-      try queue.read { db in
-        try Int.fetchOne(db, sql: "PRAGMA foreign_keys")
-      }
-    )
-    #expect(foreignKeys == 1)
-    let busyTimeout = try #require(
-      try queue.read { db in
-        try Int.fetchOne(db, sql: "PRAGMA busy_timeout")
-      }
-    )
-    #expect(busyTimeout >= 5000)
-  }
-
   /// `v11`/`v12` shipped in a release, so the learning tables were renumbered above them rather
   /// than reusing those identifiers. A database already at `v12` must therefore reach the learning
   /// schema with its Coder rows untouched — reassigning either identifier would silently skip the

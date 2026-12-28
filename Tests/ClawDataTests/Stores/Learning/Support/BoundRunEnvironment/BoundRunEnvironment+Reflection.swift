@@ -165,20 +165,6 @@ extension BoundRunEnvironment {
     )
   }
 
-  func noCandidate(
-    fixture: ReflectionFixture,
-    operation: ClaimedOperation
-  ) throws -> NoCandidateResult {
-    NoCandidateResult(
-      algorithm: .v1,
-      triggerDigest: fixture.trigger.digest,
-      operationID: operation.id,
-      carrierDigest: try requireCarrierDigest(operation.id),
-      resultDigest: ReflectionResultDigest.of(Data("no-candidate".utf8)),
-      authorization: ReflectionAuthorization(preparation: fixture.preparation)
-    )
-  }
-
   func currentLearningState() throws -> JobLearningState {
     let row = try queue.read { db in
       try Row.fetchOne(
@@ -214,48 +200,6 @@ extension BoundRunEnvironment {
           WHERE job_id = ?
           """,
         arguments: [jobID]
-      )
-    }
-  }
-
-  func insertLiveTrialWithoutPointer(candidate: CandidateArtifact) throws {
-    try queue.write { db in
-      try ScheduledLearningStoreGRDB.recordCandidateArtifact(db, artifact: candidate, now: now)
-      try db.execute(
-        sql: """
-          INSERT INTO learning_trials(job_id, learning_epoch, base_digest, candidate_digest,
-            generation, admitted_at, assignment_deadline, decision_deadline, max_assignments,
-            consumed_assignments, cohort_cutoff, state, algorithm)
-          VALUES (?, ?, ?, ?, 1, ?, ?, ?, 3, 0, ?, ?, ?)
-          """,
-        arguments: [
-          jobID,
-          candidate.manifest.epoch.value,
-          candidate.manifest.baseDigest.rawValue,
-          candidate.digest.rawValue,
-          EpochSecondCodec.epoch(now),
-          EpochSecondCodec.epoch(now.addingTimeInterval(TrialAdmissionPolicy.assignmentWindow)),
-          EpochSecondCodec.epoch(now.addingTimeInterval(TrialAdmissionPolicy.decisionWindow)),
-          EpochSecondCodec.epoch(now),
-          LearningTrialState.open.rawValue,
-          LearningAlgorithm.v1.rawValue,
-        ]
-      )
-      let trialID = db.lastInsertedRowID
-      try ScheduledLearningStoreGRDB.insertDecision(
-        db,
-        kind: AdmissionReceipt.kind,
-        jobID: jobID,
-        epoch: candidate.manifest.epoch,
-        inputs: AdmissionDecisionInputs(candidateDigest: candidate.digest),
-        result: AdmissionReceipt(
-          candidateDigest: candidate.digest,
-          replacementDigest: candidate.replacement.digest,
-          trialID: trialID,
-          generation: 1
-        ),
-        algorithm: .v1,
-        now: now
       )
     }
   }
@@ -316,37 +260,6 @@ extension BoundRunEnvironment {
         subjectKind: subjectKind,
         subjectDigest: subjectDigest,
         signal: signal
-      )
-    }
-  }
-
-  func markAsClosedTrialEvidence(runID: Int64, candidate: CandidateArtifact) throws {
-    try queue.write { db in
-      try ScheduledLearningStoreGRDB.recordCandidateArtifact(db, artifact: candidate, now: now)
-      try db.execute(
-        sql: """
-          INSERT INTO learning_trials(job_id, learning_epoch, base_digest, candidate_digest,
-            generation, admitted_at, assignment_deadline, decision_deadline, max_assignments,
-            consumed_assignments, cohort_cutoff, state, algorithm)
-          VALUES (?, ?, ?, ?, 1, ?, ?, ?, 5, 1, ?, ?, ?)
-          """,
-        arguments: [
-          jobID,
-          candidate.manifest.epoch.value,
-          candidate.manifest.baseDigest.rawValue,
-          candidate.digest.rawValue,
-          EpochSecondCodec.epoch(now),
-          EpochSecondCodec.epoch(now.addingTimeInterval(3_600)),
-          EpochSecondCodec.epoch(now.addingTimeInterval(7_200)),
-          EpochSecondCodec.epoch(now),
-          LearningTrialState.closed.rawValue,
-          LearningAlgorithm.v1.rawValue,
-        ]
-      )
-      let trialID = db.lastInsertedRowID
-      try db.execute(
-        sql: "UPDATE run_learning_bindings SET trial_id = ?, trial_generation = 1 WHERE run_id = ?",
-        arguments: [trialID, runID]
       )
     }
   }

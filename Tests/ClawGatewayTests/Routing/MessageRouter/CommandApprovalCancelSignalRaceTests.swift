@@ -74,9 +74,11 @@ private extension CommandApprovalCancelSignalRaceTests {
   func runLiveCommandCycle(command: String) async throws -> String? {
     let harness = try makeHarness()
     let waiter = makeWaiter(harness)
+    let parking = AsyncGate()
     let laneFreed = AsyncGate()
 
     _ = await harness.lanes.enqueue(sessionID: harness.sessionID, runID: harness.runID) {
+      parking.open()
       await waiter.park(
         approvalID: harness.approvalID,
         runID: harness.runID,
@@ -91,16 +93,14 @@ private extension CommandApprovalCancelSignalRaceTests {
       laneFreed.open()
     }
 
-    for _ in 0..<16 {
-      await Task.yield()
-    }
-
+    // The coordinator accepts a resolution either side of waiter registration.
+    try #require(await parking.waitUntilOpen())
     let outcome = await harness.router.handle(
       rawUpdate: textUpdate(id: 9_999, from: harness.chatID, text: command)
     )
     #expect(outcome == .processed)
 
-    await laneFreed.waitIgnoringCancellation()
+    try #require(await laneFreed.waitUntilOpen())
 
     return try await harness.queue.read { db in
       try String.fetchOne(

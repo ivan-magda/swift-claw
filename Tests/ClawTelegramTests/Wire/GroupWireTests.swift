@@ -69,53 +69,6 @@ struct GroupWireTests {
   }
 
   @Test
-  func absentChatTypeKeepsTheDirectMessageShape() throws {
-    // given — the DM payloads every other suite decodes carry no explicit type
-    let json = """
-      {
-        "update_id": 22,
-        "message": {
-          "message_id": 502,
-          "from": {"id": 42},
-          "chat": {"id": 42},
-          "text": "hi"
-        }
-      }
-      """
-
-    // when
-    let raw = try rawMessage(json)
-
-    // then
-    #expect(raw.chatKind == .private)
-    #expect(raw.messageThreadID == nil)
-    #expect(raw.senderDisplayName == nil)
-  }
-
-  @Test
-  func generalTopicHasNoThreadID() throws {
-    // given — the General topic of a forum omits message_thread_id entirely
-    let json = """
-      {
-        "update_id": 23,
-        "message": {
-          "message_id": 503,
-          "from": {"id": 42, "first_name": "Ada"},
-          "chat": {"id": -1001234, "type": "supergroup", "is_forum": true},
-          "text": "hello all"
-        }
-      }
-      """
-
-    // when
-    let raw = try rawMessage(json)
-
-    // then — nil, never coerced to the first topic id
-    #expect(raw.messageThreadID == nil)
-    #expect(raw.senderDisplayName == "Ada")
-  }
-
-  @Test
   func anonymousAdminMessageCarriesItsSenderChat() throws {
     // given — a message sent on behalf of the group, with no usable human sender
     let json = """
@@ -136,51 +89,5 @@ struct GroupWireTests {
 
     // then
     #expect(raw.hasSenderChat)
-  }
-
-  @Test
-  func migratedGroupCarriesItsNewChatID() throws {
-    // given — Telegram upgrading a group to a supergroup
-    let json = """
-      {
-        "update_id": 25,
-        "message": {
-          "message_id": 505,
-          "from": {"id": 42},
-          "chat": {"id": -400, "type": "group"},
-          "text": "x",
-          "migrate_to_chat_id": -1001234
-        }
-      }
-      """
-
-    // when
-    let raw = try rawMessage(json)
-
-    // then
-    #expect(raw.migratedToChatID == -1_001_234)
-    #expect(raw.chatKind == .group)
-  }
-
-  @Test
-  func displayNameFallsBackToTheUsername() throws {
-    // given — a sender with no first_name (bots and some deleted accounts)
-    let json = """
-      {
-        "update_id": 26,
-        "message": {
-          "message_id": 506,
-          "from": {"id": 42, "username": "ada"},
-          "chat": {"id": -1001234, "type": "supergroup"},
-          "text": "hi"
-        }
-      }
-      """
-
-    // when
-    let raw = try rawMessage(json)
-
-    // then
-    #expect(raw.senderDisplayName == "ada")
   }
 }

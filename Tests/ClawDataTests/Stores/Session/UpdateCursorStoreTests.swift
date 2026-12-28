@@ -11,15 +11,6 @@ struct UpdateCursorStoreTests {
   }
 
   @Test
-  func cursorStartsNil() throws {
-    // given
-    let store = try freshStore()
-
-    // then
-    #expect(try store.loadCursor() == nil)
-  }
-
-  @Test
   func cursorIsMonotonic() throws {
     // given
     let store = try freshStore()

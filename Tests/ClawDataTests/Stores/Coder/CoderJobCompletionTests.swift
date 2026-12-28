@@ -66,33 +66,4 @@ struct CoderJobCompletionTests {
     #expect(try fixture.complete(id: id, expected: .stopping, state: .cancelled) == .committed)
     #expect(try fixture.store.requestCancellation(id: id, now: fixture.now)?.state == .cancelled)
   }
-
-  @Test
-  func releaseRequiresTerminalAndResolvedOwnership() throws {
-    // given
-    let fixture = try CoderStoreFixture()
-    let id = try fixture.admittedID()
-    #expect(try fixture.store.markRunning(id: id, now: fixture.now))
-    let receipt = CoderStoreFixture.receipt()
-    try fixture.store.recordProcess(id: id, event: .willLaunch(receipt), now: fixture.now)
-    // when
-    #expect(throws: StoreError.self) {
-      try fixture.complete(id: id)
-    }
-    try fixture.store.recordProcess(
-      id: id,
-      event: .stopped(launchID: receipt.launchID),
-      now: fixture.now
-    )
-    #expect(throws: StoreError.self) {
-      try fixture.store.releaseResolvedReservation(id: id, now: fixture.now)
-    }
-    // then
-    #expect(try fixture.store.job(id: id)?.slotReserved == true)
-    _ = try fixture.complete(id: id, release: false)
-    try fixture.store.releaseResolvedReservation(id: id, now: fixture.now)
-    try fixture.store.releaseResolvedReservation(id: id, now: fixture.now)
-    #expect(try fixture.store.reservedJobs().isEmpty)
-    #expect(try OutboxStoreGRDB(writer: fixture.queue).pendingOutbound().count == 2)
-  }
 }

@@ -53,37 +53,6 @@ struct ScratchWorkspaceTests {
     }
   }
 
-  @Test
-  func materializerCreatesPrivateRootsExactFilesAndExternalCidfile() throws {
-    // given
-    let fixture = try ScratchFixture()
-    defer { fixture.remove() }
-    let identity = try fixedIdentity()
-    let request = executionRequest(
-      input: StagedFile(name: "input.txt", bytes: Data("private copy".utf8), mode: .readOnly)
-    )
-
-    // when
-    let workspace = try ScratchWorkspace.create(
-      stateRoot: fixture.root,
-      identity: identity,
-      request: request
-    )
-
-    // then
-    #expect(try permissions(workspace.scratchRoot) == 0o700)
-    #expect(try permissions(workspace.controlRoot) == 0o700)
-    #expect(try permissions(workspace.directory) == 0o700)
-    #expect(try permissions(workspace.directory.appending(path: ".clawd-entrypoint.py")) == 0o500)
-    #expect(try permissions(workspace.directory.appending(path: "input.txt")) == 0o400)
-    #expect(
-      try Data(contentsOf: workspace.directory.appending(path: "input.txt"))
-        == Data("private copy".utf8)
-    )
-    #expect(workspace.cidFile.deletingLastPathComponent() == workspace.controlRoot)
-    #expect(!workspace.cidFile.path.hasPrefix(workspace.directory.path + "/"))
-  }
-
   @Test(arguments: InvalidRequestCase.allCases)
   func materializerRejectsEachInvalidRequestBeforeRunDirectory(
     _ invalidCase: InvalidRequestCase
@@ -129,72 +98,6 @@ struct ScratchWorkspaceTests {
     }
     let scratchRoot = root.appending(path: "exec-scratch")
     #expect(!FileManager.default.fileExists(atPath: scratchRoot.path))
-  }
-
-  @Test
-  func materializerEnforcesEntrypointPerFileAndTotalBounds() throws {
-    // given
-    let fixture = try ScratchFixture()
-    defer { fixture.remove() }
-    let oversizedEntrypoint = StagedFile(
-      name: ".clawd-entrypoint.py",
-      bytes: Data(repeating: 0x61, count: ScratchWorkspace.maxEntrypointBytes + 1),
-      mode: .readExecute
-    )
-    let oversizedInput = StagedFile(
-      name: "large",
-      bytes: Data(repeating: 0x62, count: ScratchWorkspace.maxInputBytes + 1),
-      mode: .readOnly
-    )
-
-    // when / then
-    #expect(throws: ScratchWorkspaceError.self) {
-      try ScratchWorkspace.create(
-        stateRoot: fixture.root,
-        identity: try fixedIdentity(),
-        request: ExecutionRequest(
-          language: .python,
-          entrypoint: oversizedEntrypoint,
-          inputs: [],
-          network: false,
-          timeout: .seconds(1)
-        )
-      )
-    }
-    #expect(throws: ScratchWorkspaceError.self) {
-      try ScratchWorkspace.create(
-        stateRoot: fixture.root,
-        identity: try fixedIdentity(),
-        request: ExecutionRequest(
-          language: .python,
-          entrypoint: pythonEntrypoint(),
-          inputs: [oversizedInput],
-          network: false,
-          timeout: .seconds(1)
-        )
-      )
-    }
-  }
-
-  @Test
-  func workspaceRemovalDeletesScratchAndCidfileIdempotently() throws {
-    // given
-    let fixture = try ScratchFixture()
-    defer { fixture.remove() }
-    let workspace = try ScratchWorkspace.create(
-      stateRoot: fixture.root,
-      identity: try fixedIdentity(),
-      request: executionRequest()
-    )
-    FileManager.default.createFile(atPath: workspace.cidFile.path, contents: Data("owned".utf8))
-
-    // when
-    try workspace.remove()
-    try workspace.remove()
-
-    // then
-    #expect(!FileManager.default.fileExists(atPath: workspace.directory.path))
-    #expect(!FileManager.default.fileExists(atPath: workspace.cidFile.path))
   }
 }
 

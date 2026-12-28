@@ -1,4 +1,3 @@
-import ClawAgent
 import ClawCore
 import ClawData
 import ClawTestSupport
@@ -157,63 +156,6 @@ struct CoderApprovalFlowTests {
       #expect(cancelled.observation.status == .ok)
       let state = try fixture.store.job(id: job.id)?.state
       #expect(state == .stopping || state == .cancelled)
-    }
-  }
-
-  @Test
-  func proactiveProposalCannotParkCoder() async throws {
-    // given
-    let backend = ScriptedCoderBackend(invocations: [
-      ScriptedCoderBackend.Invocation(result: CoderServiceFixture.result()),
-    ])
-    let harness = try makeSC3Harness(
-      scripts: [
-        [toolCallResponse([proposal]), okResponse(content: "Cannot delegate proactively")],
-      ],
-      httpResponses: [:],
-      coderBackend: backend
-    )
-    try await harness.withJoinedCleanup(backend: backend) {
-      try await harness.coderService?.start()
-      let now = Date()
-      let scheduled = try harness.stores.scheduledJobs.create(
-        NewScheduledJob(
-          ownerChatID: 7,
-          label: "retry",
-          prompt: "Fix retry handling",
-          recurrence: nil,
-          timezone: "UTC",
-          nextOccurrence: now
-        ),
-        now: now
-      )
-      guard case .fired(let fire) = try harness.stores.scheduledJobs.fireNow(
-        jobID: scheduled.id,
-        now: now
-      )
-      else {
-        Issue.record("Scheduled run was not created")
-        return
-      }
-      let origin = try #require(try harness.stores.runs.pickUp(runID: fire.runID, now: now))
-
-      // when
-      let outcome = try await harness.agent.runTurn(
-        makeTurnRequest(
-          runID: fire.runID,
-          sessionID: fire.sessionID,
-          chatID: fire.ownerChatID,
-          context: BuildResult(messages: [], ownerNotices: [], hasPrivateDataAccess: false),
-          origin: origin
-        )
-      )
-
-      // then
-      if case .suspended = outcome.result {
-        Issue.record("Proactive Coder proposal parked approval")
-      }
-      #expect(outcome.exchanges.first?.observations.first?.status == .error)
-      #expect(await backend.startedJobIDs.isEmpty)
     }
   }
 

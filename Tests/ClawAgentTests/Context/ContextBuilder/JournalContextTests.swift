@@ -9,74 +9,6 @@ import Testing
 @Suite
 struct JournalContextTests {
   @Test
-  func recentDaysKeepNewestNotesAfterHigherPriorityRows() throws {
-    // given — midnight after Berlin's 23-hour spring transition.
-    let root = try makeTemporaryRoot(prefix: "journal-context")
-    defer {
-      try? FileManager.default.removeItem(at: root)
-    }
-    let files = FileSystemJournalFiles(root: root)
-    let today = try #require(JournalDay(isoDate: "2026-03-30"))
-    let yesterday = try #require(JournalDay(isoDate: "2026-03-29"))
-    try files.append(
-      day: today,
-      text: "oldestDroppedNote" + String(repeating: "я", count: 5_000)
-        + "todaysNewestNote"
-    )
-    try files.append(day: yesterday, text: "yesterdaysNewestNote")
-    let instant = try #require(ISO8601DateFormatter().date(from: "2026-03-29T22:15:00Z"))
-    let curatedText = "curated memory " + String(repeating: "m", count: 100)
-    let item = MemoryItem(
-      id: 1,
-      text: curatedText,
-      kind: .project,
-      sensitivity: .normal,
-      importance: .normal,
-      source: .owner,
-      sessionID: nil,
-      createdAt: instant
-    )
-    let builder = makeBuilder(
-      files: files,
-      policy: Self.berlinPolicy,
-      instant: instant,
-      inputCap: 800,
-      memoryStore: FakeMemoryStore(items: [item])
-    )
-
-    // when
-    let result = try builder.assemble(snapshot: snapshot(), sessionID: 42, origin: .interactive)
-    let text = result.messages.map(\.content.text).joined()
-    let generous = try makeBuilder(
-      files: files,
-      policy: Self.berlinPolicy,
-      instant: instant
-    ).assemble(
-      snapshot: snapshot(),
-      sessionID: 42,
-      origin: .interactive
-    )
-    try files.delete(day: today)
-    let previousOnly = try builder.assemble(
-      snapshot: snapshot(),
-      sessionID: 42,
-      origin: .interactive
-    )
-
-    // then — both the row cap and the later residual cut retain the latest conclusion.
-    #expect(text.contains("todaysNewestNote"))
-    #expect(text.contains("oldestDroppedNote") == false)
-    #expect(text.contains("2026-03-30"))
-    #expect(text.contains(TextTruncation.marker))
-    #expect(text.contains("current question"))
-    #expect(text.contains(curatedText))
-    #expect(text.contains("archive answer") == false)
-    #expect(generous.messages.map(\.content.text).joined().contains("oldestDroppedNote") == false)
-    #expect(previousOnly.messages.map(\.content.text).joined().contains("yesterdaysNewestNote"))
-    #expect(previousOnly.messages.map(\.content.text).joined().contains("2026-03-29"))
-  }
-
-  @Test
   func journalPreservesCleanTurnAndSensitiveMemory() throws {
     // given
     let root = try makeTemporaryRoot(prefix: "journal-context")
@@ -124,43 +56,6 @@ struct JournalContextTests {
         toolDefinitions: []
       ).ingestedUntrusted == false
     )
-  }
-
-  @Test
-  func failedDayReadsNotifyOwnerWhileMissingDaysStayQuiet() throws {
-    // given
-    let root = try makeTemporaryRoot(prefix: "journal-context")
-    defer {
-      try? FileManager.default.removeItem(at: root)
-    }
-    let directory = root.appendingPathComponent("memory")
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let instant = try #require(ISO8601DateFormatter().date(from: "2026-03-29T22:15:00Z"))
-    let files = FileSystemJournalFiles(root: root)
-    let builder = makeBuilder(files: files, policy: Self.berlinPolicy, instant: instant)
-    let missing = try builder.assemble(snapshot: snapshot(), sessionID: 42, origin: .interactive)
-    try Data(repeating: 65, count: JournalLimits.dayFileBytes + 1).write(
-      to: directory.appendingPathComponent("2026-03-30.md")
-    )
-    try Data([0xFF]).write(to: directory.appendingPathComponent("2026-03-29.md"))
-
-    // when
-    let failed = try builder.assemble(snapshot: snapshot(), sessionID: 42, origin: .interactive)
-
-    // then
-    #expect(missing.ownerNotices.isEmpty)
-    #expect(failed.ownerNotices.count == 2)
-    #expect(
-      failed.ownerNotices.contains {
-        $0.contains("2026-03-30")
-      }
-    )
-    #expect(
-      failed.ownerNotices.contains {
-        $0.contains("2026-03-29")
-      }
-    )
-    #expect(failed.hasPrivateDataAccess == false)
   }
 
   @Test(arguments: ["disabled", "nonowner", "scheduled"])

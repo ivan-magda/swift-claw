@@ -3,92 +3,26 @@ import Foundation
 
 @testable import ClawData
 
-// MARK: - Authorization Decorator
-
-/// The real store with its authorization hop observed, and optionally answered. Everything else
-/// stays the real row, so the operation the runner claimed is genuinely there to inspect.
-///
-/// Lock-guarded, not an actor: `ScheduledLearningStore` is synchronous — the GRDB stores are
-/// `Sendable` wrappers that lean on GRDB's own serialization — and an actor cannot satisfy a
-/// synchronous requirement.
+/// Injects admission and boot reconciliation failures around the real SQLite store.
 final class RecordingLearningStore: ScheduledLearningStore, @unchecked Sendable {
   func sweepRetention(now: Date) throws(StoreError) -> RetentionSweepResult {
     try base.sweepRetention(now: now)
   }
 
-  struct ServiceBehavior: Sendable {
-    let identities: [LearningTrialIdentity]?
-    let trialResults: [Int64: TrialReconciliationResult]
-    let failingTrialIDs: Set<Int64>
-    let failEnumeration: Bool
-    let unsealedRunIDs: [Int64]?
-    let handledSealRunIDs: Set<Int64>
-
-    init(
-      identities: [LearningTrialIdentity]? = nil,
-      trialResults: [Int64: TrialReconciliationResult] = [:],
-      failingTrialIDs: Set<Int64> = [],
-      failEnumeration: Bool = false,
-      unsealedRunIDs: [Int64]? = nil,
-      handledSealRunIDs: Set<Int64> = []
-    ) {
-      self.identities = identities
-      self.trialResults = trialResults
-      self.failingTrialIDs = failingTrialIDs
-      self.failEnumeration = failEnumeration
-      self.unsealedRunIDs = unsealedRunIDs
-      self.handledSealRunIDs = handledSealRunIDs
-    }
-  }
-
   private let lock = NSLock()
   private let base: ScheduledLearningStoreGRDB
-  private let supersedes: Bool
   private let admissionFails: Bool
-  private let recordsReviewCommits: Bool
-  private let failingReviewCandidate: CandidateDigest?
-  private let serviceBehavior: ServiceBehavior
-  private let onUnsealed: @Sendable () -> Void
-  private var presented: [LearningAuthorization] = []
-  private var reviewSubjects: Set<String> = []
   private var admissions = 0
-  private var recordedServiceCalls: [String] = []
   private var bootReconciliationFails = false
 
-  init(
-    base: ScheduledLearningStoreGRDB,
-    supersedes: Bool = false,
-    admissionFails: Bool = false,
-    recordsReviewCommits: Bool = false,
-    failingReviewCandidate: CandidateDigest? = nil,
-    serviceBehavior: ServiceBehavior = ServiceBehavior(),
-    onUnsealed: @escaping @Sendable () -> Void = {}
-  ) {
+  init(base: ScheduledLearningStoreGRDB, admissionFails: Bool = false) {
     self.base = base
-    self.supersedes = supersedes
     self.admissionFails = admissionFails
-    self.recordsReviewCommits = recordsReviewCommits
-    self.failingReviewCandidate = failingReviewCandidate
-    self.serviceBehavior = serviceBehavior
-    self.onUnsealed = onUnsealed
-  }
-
-  /// Every authorization the runner presented, in order.
-  var authorizations: [LearningAuthorization] {
-    lock.lock()
-    defer { lock.unlock() }
-    return presented
   }
 
   var admissionAttempts: Int {
     lock.withLock {
       admissions
-    }
-  }
-
-  var serviceCalls: [String] {
-    lock.withLock {
-      recordedServiceCalls
     }
   }
 
@@ -102,12 +36,6 @@ final class RecordingLearningStore: ScheduledLearningStore, @unchecked Sendable 
       lock.withLock {
         bootReconciliationFails = newValue
       }
-    }
-  }
-
-  func clearServiceCalls() {
-    lock.withLock {
-      recordedServiceCalls.removeAll()
     }
   }
 
@@ -213,29 +141,14 @@ final class RecordingLearningStore: ScheduledLearningStore, @unchecked Sendable 
     _ review: CandidateReviewNotice,
     now: Date
   ) throws(StoreError) -> Bool {
-    if review.candidateDigest == failingReviewCandidate {
-      throw .unexpected("injected review failure")
-    }
-    if recordsReviewCommits {
-      lock.lock()
-      let inserted = reviewSubjects.insert(review.subjectDigest).inserted
-      lock.unlock()
-      return inserted
-    }
-    return try base.commitCandidateReview(review, now: now)
+    try base.commitCandidateReview(review, now: now)
   }
 
   func authorizeAndStartOperation(
     _ authorization: LearningAuthorization,
     now: Date
   ) throws(StoreError) -> AuthorizeOutcome {
-    lock.lock()
-    presented.append(authorization)
-    lock.unlock()
-    guard supersedes == false else {
-      return .superseded
-    }
-    return try base.authorizeAndStartOperation(authorization, now: now)
+    try base.authorizeAndStartOperation(authorization, now: now)
   }
 
   func lessonSet(jobID: Int64, digest: LessonSetDigest) throws(StoreError) -> LessonSet? {
@@ -255,28 +168,14 @@ final class RecordingLearningStore: ScheduledLearningStore, @unchecked Sendable 
   }
 
   func liveTrialIdentities() throws(StoreError) -> [LearningTrialIdentity] {
-    recordServiceCall("live")
-    if serviceBehavior.failEnumeration {
-      throw .unexpected("injected live-trial enumeration failure")
-    }
-    if let identities = serviceBehavior.identities {
-      return identities
-    }
-    return try base.liveTrialIdentities()
+    try base.liveTrialIdentities()
   }
 
   func reconcileTrial(
     _ identity: LearningTrialIdentity,
     now: Date
   ) throws(StoreError) -> TrialReconciliationResult {
-    recordServiceCall("trial:\(identity.trialID)")
-    if serviceBehavior.failingTrialIDs.contains(identity.trialID) {
-      throw .unexpected("injected trial reconciliation failure")
-    }
-    if let result = serviceBehavior.trialResults[identity.trialID] {
-      return result
-    }
-    return try base.reconcileTrial(identity, now: now)
+    try base.reconcileTrial(identity, now: now)
   }
 
   @discardableResult
@@ -293,21 +192,12 @@ final class RecordingLearningStore: ScheduledLearningStore, @unchecked Sendable 
   }
 
   func unsealed(limit: Int) throws(StoreError) -> [Int64] {
-    onUnsealed()
-    recordServiceCall("unsealed")
-    if let runIDs = serviceBehavior.unsealedRunIDs {
-      return runIDs
-    }
-    return try base.unsealed(limit: limit)
+    try base.unsealed(limit: limit)
   }
 
   @discardableResult
   func sealEvidence(runID: Int64, now: Date) throws(StoreError) -> SealOutcome {
-    recordServiceCall("seal:\(runID)")
-    if serviceBehavior.handledSealRunIDs.contains(runID) {
-      return .alreadySealed
-    }
-    return try base.sealEvidence(runID: runID, now: now)
+    try base.sealEvidence(runID: runID, now: now)
   }
 
   func evidence(runID: Int64) throws(StoreError) -> SealedEvidence? {
@@ -339,20 +229,9 @@ final class RecordingLearningStore: ScheduledLearningStore, @unchecked Sendable 
 
   @discardableResult
   func reconcileOperationsAtBoot(now: Date) throws(StoreError) -> OperationReconciliation {
-    recordServiceCall("operations")
     if failBootReconciliation {
       throw .unexpected("injected operation reconciliation failure")
     }
     return try base.reconcileOperationsAtBoot(now: now)
-  }
-}
-
-// MARK: - Service Call Recording
-
-private extension RecordingLearningStore {
-  func recordServiceCall(_ call: String) {
-    lock.withLock {
-      recordedServiceCalls.append(call)
-    }
   }
 }

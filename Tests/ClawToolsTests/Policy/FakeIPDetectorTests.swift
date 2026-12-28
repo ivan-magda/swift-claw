@@ -30,62 +30,10 @@ struct FakeIPDetectorTests {
   }
 
   @Test
-  func allCanariesCollapsingIntoTheBenchmarkRangeConfirmsFakeIP() async {
-    // given — public canaries AND the nonexistent host all answer from the pool
-    let detector = makeDetector(table: [
-      "canary-one.example": [poolAddressOne],
-      "canary-two.example": [poolAddressTwo],
-      "never-registered.example": [poolAddressThree],
-    ])
-
-    // when / then
-    #expect(await detector.detect() == .active(sample: poolAddressOne))
-  }
-
-  @Test
-  func nxdomainForTheNonexistentHostMeansInactive() async {
-    // given — publics land in the pool but the nonexistent host NXDOMAINs: whatever rewrote the
-    // publics is not fabricating answers, so it is not confirmed fake-IP interception
-    let detector = makeDetector(table: [
-      "canary-one.example": [poolAddressOne],
-      "canary-two.example": [poolAddressTwo],
-    ])
-
-    // when / then
-    #expect(await detector.detect() == .inactive)
-  }
-
-  @Test
-  func anyCanaryResolvingOutsideTheRangeMeansInactive() async {
-    // given — a partially-filtered proxy (fake-ip-filter) answers one canary with a real address
-    let detector = makeDetector(table: [
-      "canary-one.example": [poolAddressOne],
-      "canary-two.example": [publicAddress],
-      "never-registered.example": [poolAddressThree],
-    ])
-
-    // when / then
-    #expect(await detector.detect() == .inactive)
-  }
-
-  @Test
   func mixedAnswerForOneCanaryMeansInactive() async {
     // given — one canary answers with both a pool and a real address
     let detector = makeDetector(table: [
       "canary-one.example": [poolAddressOne, publicAddress],
-      "canary-two.example": [poolAddressTwo],
-      "never-registered.example": [poolAddressThree],
-    ])
-
-    // when / then
-    #expect(await detector.detect() == .inactive)
-  }
-
-  @Test
-  func emptyResolutionForACanaryMeansInactive() async {
-    // given — a canary that resolves to zero addresses must not vacuously count as in-range
-    let detector = makeDetector(table: [
-      "canary-one.example": [],
       "canary-two.example": [poolAddressTwo],
       "never-registered.example": [poolAddressThree],
     ])

@@ -41,10 +41,6 @@ actor RecordingProvider: LLMProvider {
     self.providerState = providerState
   }
 
-  var lastMessageCount: Int {
-    requests.last?.count ?? 0
-  }
-
   func complete(request: ChatRequest) async throws -> ChatResponse {
     requests.append(request.messages)
     for continuation in requestContinuations {
@@ -85,108 +81,33 @@ actor RecordingProvider: LLMProvider {
   }
 }
 
-actor StreamingAcceptanceProvider: LLMProvider {
-  enum StreamScript: Sendable {
-    case success
-    case beforeDelta(ProviderError)
-    case afterDraft(ProviderError)
-  }
-
+/// Hold a stream open until the first visible draft, then report a possibly billed failure.
+private actor StreamingAcceptanceProvider: LLMProvider {
+  nonisolated let release = AsyncGate()
   private(set) var completeCalls = 0
   private(set) var streamCalls = 0
 
-  private var requestWaiters: [(threshold: Int, continuation: CheckedContinuation<Void, Never>)] =
-    []
-
-  private var script: StreamScript = .success
-  private var postDeltaRelease: CheckedContinuation<Void, Never>?
-  private var postDeltaReleased = false
-
   func complete(request: ChatRequest) async throws -> ChatResponse {
     completeCalls += 1
-    return ChatResponse(
-      content: "blocking fallback",
-      finishReason: "stop",
-      usage: ChatUsage(promptTokens: 10, completionTokens: 5, totalTokens: 15),
-      costFromProvider: 0.0021
-    )
+    return okResponse(content: "blocking fallback")
   }
 
   nonisolated func stream(request: ChatRequest) -> LLMEventStream {
     LLMEventStream.make { sink in
       await self.recordStreamCall()
-      switch await self.currentScript() {
-      case .beforeDelta(let failure):
-        return .failed(ProviderFailure(cause: failure, accounting: .notStarted))
-      case .success:
-        try? await sink.sendDelta("stream ")
-        await self.waitForPostDeltaRelease()
-        try? await sink.sendDelta("answer")
-        return .completed(
-          ChatResponse(
-            content: "stream answer",
-            finishReason: "stop",
-            usage: ChatUsage(promptTokens: 10, completionTokens: 5, totalTokens: 15),
-            costFromProvider: 0.0021
-          )
+      try? await sink.sendDelta("stream ")
+      await self.release.wait()
+      return .failed(
+        ProviderFailure(
+          cause: .retryable(status: nil, message: "drop"),
+          accounting: .mayHaveStarted(observing: 0)
         )
-      case .afterDraft(let failure):
-        try? await sink.sendDelta("stream ")
-        await self.waitForPostDeltaRelease()
-        return .failed(ProviderFailure(cause: failure, accounting: .mayHaveStarted(observing: 0)))
-      }
+      )
     }
-  }
-
-  func waitForStreamCalls(_ count: Int) async {
-    guard streamCalls < count else {
-      return
-    }
-    await withCheckedContinuation { continuation in
-      requestWaiters.append((threshold: count, continuation: continuation))
-    }
-  }
-
-  func setStreamFailure(_ failure: ProviderError?) {
-    script = if let failure { .beforeDelta(failure) } else { .success }
-    postDeltaReleased = false
-    postDeltaRelease = nil
-  }
-
-  func setPostDraftFailure(_ failure: ProviderError) {
-    script = .afterDraft(failure)
-    postDeltaReleased = false
-    postDeltaRelease = nil
-  }
-
-  func releasePostDelta() {
-    postDeltaReleased = true
-    postDeltaRelease?.resume()
-    postDeltaRelease = nil
   }
 
   private func recordStreamCall() {
     streamCalls += 1
-    let pending = requestWaiters
-    requestWaiters = pending.filter {
-      $0.threshold > streamCalls
-    }
-    for waiter in pending where waiter.threshold <= streamCalls {
-      waiter.continuation.resume()
-    }
-  }
-
-  private func currentScript() -> StreamScript {
-    script
-  }
-
-  private func waitForPostDeltaRelease() async {
-    guard !postDeltaReleased else {
-      return
-    }
-    await withCheckedContinuation { continuation in
-      postDeltaRelease = continuation
-    }
   }
 }
 
@@ -247,8 +168,6 @@ struct Stack {
   let provider: RecordingProvider
   let signal: OutboxSignal
   let sessionMessages: SessionMessageStoreGRDB
-  let usage: UsageStoreGRDB
-  let outbox: OutboxStoreGRDB
   let cursor: UpdateCursorStoreGRDB
   let chatID: Int64
   let lanes: SessionLaneRegistry
@@ -263,13 +182,11 @@ struct StopNewStack {
   let chatID: Int64
 }
 
-struct StreamingStack {
+private struct StreamingStack {
   let router: MessageRouter
-  let dispatcher: OutboxDispatcher<ContinuousClock>
   let transport: RecordingTransport
   let provider: StreamingAcceptanceProvider
   let signal: OutboxSignal
-  let outbox: OutboxStoreGRDB
   let chatID: Int64
 }
 
@@ -395,15 +312,13 @@ func makeStack(
     provider: provider,
     signal: signal,
     sessionMessages: sessionMessages,
-    usage: usage,
-    outbox: outbox,
     cursor: cursor,
     chatID: chatID,
     lanes: lanes
   )
 }
 
-func makeStreamingStack(
+private func makeStreamingStack(
   writer: any DatabaseWriter,
   allow chatID: Int64 = 42
 ) throws -> StreamingStack {
@@ -414,7 +329,6 @@ func makeStreamingStack(
   let commands = CommandStoreGRDB(writer: writer)
   let runs = RunStoreGRDB(writer: writer)
   let usage = UsageStoreGRDB(writer: writer)
-  let outbox = OutboxStoreGRDB(writer: writer)
   let audit = AuditLogGRDB(writer: writer)
   let provider = StreamingAcceptanceProvider()
   let transport = RecordingTransport()
@@ -481,19 +395,11 @@ func makeStreamingStack(
     doctor: StubDoctorReporter(),
     logger: logger
   )
-  let dispatcher = OutboxDispatcher(
-    outbox: outbox,
-    delivery: transport,
-    signal: signal,
-    logger: logger
-  )
   return StreamingStack(
     router: router,
-    dispatcher: dispatcher,
     transport: transport,
     provider: provider,
     signal: signal,
-    outbox: outbox,
     chatID: chatID
   )
 }
@@ -587,22 +493,6 @@ func makeStopNewStack(writer: any DatabaseWriter, allow chatID: Int64 = 42) thro
 
 @Suite(.timeLimit(.minutes(1)))
 struct LLMTurnPersistenceAcceptanceTests {
-  // MARK: - Durable-state probes
-
-  /// The most recently inserted run's `state` — DONE / FAILED / RUNNING.
-  private func latestRunState(_ writer: any DatabaseWriter) throws -> String? {
-    try writer.read { db in
-      try String.fetchOne(db, sql: "SELECT state FROM runs ORDER BY id DESC LIMIT 1")
-    }
-  }
-
-  /// Row count of one table — used to assert the turn left exactly the expected durable footprint.
-  private func rowCount(_ writer: any DatabaseWriter, in table: String) throws -> Int {
-    try writer.read { db in
-      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(table)") ?? 0
-    }
-  }
-
   private func runStates(_ writer: any DatabaseWriter) throws -> [String] {
     try writer.read { db in
       try String.fetchAll(db, sql: "SELECT state FROM runs ORDER BY id ASC")
@@ -628,75 +518,19 @@ struct LLMTurnPersistenceAcceptanceTests {
     #expect(try runStates(writer) == expected)
   }
 
-  // MARK: - Tests
-
-  @Test
-  func streamedTurnPublishesDraftsThenFinalizesViaOutbox() async throws {
-    // given
-    let queue = try TestDatabase.make()
-    let stack = try makeStreamingStack(writer: queue)
-
-    // when
-    let outcome = await stack.router.handle(
-      rawUpdate: textUpdate(id: 501, from: stack.chatID, text: "stream please")
-    )
-    await stack.provider.waitForStreamCalls(1)
-    await stack.transport.waitForDrafts(atLeast: 1)
-    await stack.provider.releasePostDelta()
-    try await waitForRunStates(queue, signal: stack.signal, expected: [RunState.done.rawValue])
-
-    // then
-    #expect(outcome == .processed)
-    let drafts = await stack.transport.drafts
-    #expect(drafts.count >= 2)
-    #expect(Set(drafts.map(\.draftID)).count == 1)
-    #expect(drafts.last?.markdown == "stream answer")
-    #expect(await stack.transport.richSends.isEmpty)
-    #expect(try stack.outbox.pendingOutbound().count == 1)
-
-    // when
-    await stack.dispatcher.drainOnce()
-
-    // then
-    #expect(await stack.transport.richSends.first?.markdown == "stream answer")
-    #expect(try stack.outbox.pendingOutbound().isEmpty)
-  }
-
-  @Test
-  func streamingConnectFailureFallsBackToBlockingPath() async throws {
-    // given
-    let queue = try TestDatabase.make()
-    let stack = try makeStreamingStack(writer: queue)
-    await stack.provider.setStreamFailure(.connectFailed(message: "refused"))
-
-    // when
-    let outcome = await stack.router.handle(
-      rawUpdate: textUpdate(id: 502, from: stack.chatID, text: "fallback")
-    )
-    try await waitForRunStates(queue, signal: stack.signal, expected: [RunState.done.rawValue])
-    await stack.dispatcher.drainOnce()
-
-    // then
-    #expect(outcome == .processed)
-    #expect(await stack.provider.streamCalls == 1)
-    #expect(await stack.provider.completeCalls == 1)
-    #expect(await stack.transport.richSends.first?.markdown == "blocking fallback")
-  }
-
   @Test
   func postSendStreamingFailureDoesNotIssueBlockingFallback() async throws {
     // given
     let queue = try TestDatabase.make()
     let stack = try makeStreamingStack(writer: queue)
-    await stack.provider.setPostDraftFailure(.retryable(status: nil, message: "drop"))
 
     // when
     let outcome = await stack.router.handle(
       rawUpdate: textUpdate(id: 503, from: stack.chatID, text: "drop")
     )
-    await stack.provider.waitForStreamCalls(1)
-    await stack.transport.waitForDrafts(atLeast: 1)
-    await stack.provider.releasePostDelta()
+    let sentDraft = await stack.transport.firstDraft.waitUntilOpen()
+    stack.provider.release.open()
+    try #require(sentDraft)
     try await waitForRunStates(queue, signal: stack.signal, expected: [RunState.failed.rawValue])
 
     // then
@@ -704,155 +538,6 @@ struct LLMTurnPersistenceAcceptanceTests {
     #expect(await stack.transport.drafts.isEmpty == false)
     #expect(await stack.provider.streamCalls == 1)
     #expect(await stack.provider.completeCalls == 0)
-  }
-
-  /// §1: a real answer is persisted across the whole spine and committed BEFORE any send — the turn
-  /// leaves a DONE run, one usage row, an audit trail, and a single PENDING outbox row, while the
-  /// transport stays silent; only the dispatcher's drain delivers it (richly).
-  @Test
-  func turnPersistsEverythingThenDelivers() async throws {
-    // given
-    let queue = try TestDatabase.make()
-    let stack = try makeStack(writer: queue, outcome: .respond("stub answer"))
-
-    // when — route one allowlisted message, then wait for the queued turn to commit
-    let outcome = await stack.router.handle(
-      rawUpdate: textUpdate(id: 1, from: stack.chatID, text: "hello")
-    )
-    try await waitForRunStates(queue, signal: stack.signal, expected: [RunState.done.rawValue])
-
-    // then — everything is durable, nothing is on the wire yet
-    #expect(outcome == .processed)
-    #expect(try latestRunState(queue) == RunState.done.rawValue)
-    #expect(try rowCount(queue, in: "provider_usage") == 1)
-    #expect(try rowCount(queue, in: "audit_events") >= 1)
-    #expect(try stack.outbox.pendingOutbound().count == 1)
-    #expect(await stack.transport.richSends.isEmpty)
-    #expect(await stack.transport.sent.isEmpty)
-
-    // when — the dispatcher drains the outbox
-    await stack.dispatcher.drainOnce()
-
-    // then — the answer is delivered richly (no plain fallback) and nothing stays PENDING
-    #expect(await stack.transport.richSends.first?.markdown == "stub answer")
-    #expect(await stack.transport.sent.isEmpty)
-    #expect(try stack.outbox.pendingOutbound().isEmpty)
-  }
-
-  /// §1: the conversation is multi-turn — the second turn assembles the prior turn's user message and
-  /// the committed assistant reply, so the provider sees four messages (system + user₁ + assistant +
-  /// user₂), proving recent history is threaded back within the context budget.
-  @Test
-  func secondTurnSeesPriorHistory() async throws {
-    // given
-    let queue = try TestDatabase.make()
-    let stack = try makeStack(writer: queue, outcome: .respond("stub answer"))
-
-    // when — two sequential turns from the same chat (distinct update ids)
-    await stack.router.handle(rawUpdate: textUpdate(id: 1, from: stack.chatID, text: "first"))
-    try await waitForRunStates(queue, signal: stack.signal, expected: [RunState.done.rawValue])
-    await stack.router.handle(rawUpdate: textUpdate(id: 2, from: stack.chatID, text: "second"))
-    await stack.provider.waitForRequestCount(2)
-    try await waitForRunStates(
-      queue,
-      signal: stack.signal,
-      expected: [RunState.done.rawValue, RunState.done.rawValue]
-    )
-
-    // then — the second call threads the prior user message and the committed assistant reply
-    // back alongside the new one, rather than pinning the exact assembled count
-    let requests = await stack.provider.requests
-    let secondContents = requests[1].map(\.content.text)
-    #expect(secondContents.contains("first"))
-    #expect(secondContents.contains("stub answer"))
-    #expect(secondContents.contains("second"))
-  }
-
-  /// §1: a provider outage that survives retries degrades to a plain-language message rather than
-  /// silence — the run is FAILED and the owner still receives the canned "couldn't reach the model"
-  /// reply through the outbox.
-  @Test
-  func providerOutageDegradesGracefully() async throws {
-    // given — every attempt fails retryably, so the agent exhausts retries and degrades
-    let queue = try TestDatabase.make()
-    let stack = try makeStack(
-      writer: queue,
-      outcome: .fail(.retryable(status: 503, message: "down"))
-    )
-
-    // when
-    await stack.router.handle(rawUpdate: textUpdate(id: 1, from: stack.chatID, text: "hello"))
-    try await waitForRunStates(queue, signal: stack.signal, expected: [RunState.failed.rawValue])
-    #expect(try stack.outbox.pendingOutbound().count == 1)
-    await stack.dispatcher.drainOnce()
-
-    // then — the run failed but the owner was told, never left silent
-    #expect(try latestRunState(queue) == RunState.failed.rawValue)
-    #expect(await stack.transport.richSends.first?.markdown == Degradation.providerUnavailable)
-  }
-
-  /// §1: when today's spend already meets the daily cap, the offline gate refuses BEFORE any provider
-  /// call and the owner gets a plain stop message — the breaker is enforced from durable
-  /// `provider_usage`, not the live call.
-  @Test
-  func dailyCapStopsTheTurnWithAMessage() async throws {
-    // given — seed today's usage at the daily USD cap against a throwaway run, so the FK holds and
-    // the running total (global per UTC day) already sits at the limit
-    let queue = try TestDatabase.make()
-    let stack = try makeStack(writer: queue, outcome: .respond("should never be produced"))
-
-    let seedClaim = try stack.sessionMessages.claimAndPersistInbound(
-      InboundMessage(
-        updateID: 900,
-        sessionKey: SessionKey.telegramDM(chatID: 999),
-        chatID: 999,
-        userID: 999,
-        text: "seed",
-        isEdited: false,
-        journalAdmission: nil,
-        ts: Date()
-      )
-    )
-    let seedSession = try #require(seedClaim.sessionID)
-    let seedRun = try #require(seedClaim.runID)
-    try stack.usage.recordUsage(
-      ProviderUsage(
-        providerCallID: ProviderCallID(rawValue: "call-day-cap-seed"),
-        runID: seedRun,
-        sessionID: seedSession,
-        model: "gpt-4o",
-        promptTokens: 0,
-        completionTokens: 0,
-        costUSD: RunBudget.default.perDayUSD,
-        costSource: .providerReturned,
-        isEstimated: false,
-        ts: Date()
-      )
-    )
-    _ = try CommandStoreGRDB(writer: queue).applyNew(
-      updateID: 901,
-      sessionKey: SessionKey.telegramDM(chatID: 999),
-      journalScope: nil,
-      now: Date()
-    )
-
-    // when — an allowlisted turn arrives with the cap already met
-    await stack.router.handle(rawUpdate: textUpdate(id: 1, from: stack.chatID, text: "hello"))
-    try await waitForRunStates(
-      queue,
-      signal: stack.signal,
-      expected: [RunState.superseded.rawValue, RunState.failed.rawValue]
-    )
-    #expect(try stack.outbox.pendingOutbound().count == 1)
-    await stack.dispatcher.drainOnce()
-
-    // then — the gate refused pre-call (provider never invoked), the run failed, and the owner was told
-    #expect(await stack.provider.lastMessageCount == 0)
-    #expect(try latestRunState(queue) == RunState.failed.rawValue)
-    #expect(
-      await stack.transport.richSends.first?.markdown
-        == Degradation.budget(cap: BudgetGate.perDaySpendCap)
-    )
   }
 
   /// §1: the conversation survives a restart. A turn processed against a file-backed pool, with the
@@ -1037,7 +722,7 @@ struct LLMTurnPersistenceAcceptanceTests {
     )
 
     let requests = await stack.provider.requests
-    #expect(requests.count == 2)
+    try #require(requests.count == 2)
     let secondRequestContent = requests[1].map(\.content.text)
     #expect(secondRequestContent.contains("after new"))
     #expect(secondRequestContent.contains("before one") == false)

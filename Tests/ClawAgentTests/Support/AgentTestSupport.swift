@@ -7,53 +7,6 @@ import Logging
 
 // MARK: - Test doubles
 
-// The generic typing doubles (`RecordingTyping`, `TypingReleaseGate`, `GatingTyping`) live in
-// `ClawTestSupport` so the gateway's approve-resume tests share the same activity contract.
-
-/// Returns a scripted response or throws a scripted `ProviderError`;
-/// records its call count so the preflight-stop path can assert the provider was never reached.
-actor StubProvider: LLMProvider {
-  enum Outcome: Sendable {
-    case respond(ChatResponse)
-    case fail(ProviderError)
-    /// A vendor-neutral provider failure carrying its own accounting disposition — the shape the
-    /// managed route throws, so the runtime's debit decision can be exercised on `.accounting`
-    /// rather than the cause class.
-    case failFailure(ProviderFailure)
-    /// The ambiguous cancellation marker: the model may have been asked, so conservative usage is
-    /// still owed.
-    case failInferenceCancellation(ProviderInferenceCancellation)
-    /// Plain task cancellation: nothing was generated to bill.
-    case failCancellation
-  }
-
-  private let outcome: Outcome
-  private(set) var calls = 0
-  private(set) var lastRequest: ChatRequest?
-
-  init(_ outcome: Outcome) {
-    self.outcome = outcome
-  }
-
-  func complete(request: ChatRequest) async throws -> ChatResponse {
-    calls += 1
-    lastRequest = request
-
-    switch outcome {
-    case .respond(let response):
-      return response
-    case .fail(let error):
-      throw error
-    case .failFailure(let failure):
-      throw failure
-    case .failInferenceCancellation(let cancellation):
-      throw cancellation
-    case .failCancellation:
-      throw CancellationError()
-    }
-  }
-}
-
 /// Usage store recording rows; can throw a scripted error on the Nth write. A lock-guarded class,
 /// not an actor: `UsageStore` is a synchronous (non-`async`) protocol, mirroring production
 /// `UsageStoreGRDB` — a `Sendable` value type whose thread safety comes from GRDB's writer, not
@@ -227,24 +180,6 @@ func makeRuntime(
   )
 }
 
-/// `RunBudget.default` with the round-trip ceiling a test needs to pin.
-func makeBudget(maxTurns: Int) -> RunBudget {
-  let base = RunBudget.default
-  return RunBudget(
-    maxInputTokens: base.maxInputTokens,
-    maxOutputTokens: base.maxOutputTokens,
-    wallClockDeadlineSeconds: base.wallClockDeadlineSeconds,
-    retryBudget: base.retryBudget,
-    perRunUSD: base.perRunUSD,
-    perDayUSD: base.perDayUSD,
-    proactivePerDayUSD: base.proactivePerDayUSD,
-    referenceUSDPerToken: base.referenceUSDPerToken,
-    maxTurns: maxTurns,
-    maxToolCalls: base.maxToolCalls,
-    dayTokenCeilingOverride: base.dayTokenCeilingOverride
-  )
-}
-
 func requireCompleted(
   _ result: TurnResult
 ) throws -> (
@@ -281,10 +216,6 @@ func requireDegraded(
   return (kind, usage)
 }
 
-func userMessage(_ content: String) -> StoredMessage {
-  StoredMessage(role: .user, content: content, provenance: .trusted)
-}
-
 func makeBuildResult(
   hasPrivateDataAccess: Bool = false,
   hasPinnedLessons: Bool = false
@@ -294,22 +225,6 @@ func makeBuildResult(
     ownerNotices: [],
     hasPrivateDataAccess: hasPrivateDataAccess,
     hasPinnedLessons: hasPinnedLessons
-  )
-}
-
-/// Opaque replay state of a chosen byte size. The runtime reserves against these bytes without
-/// decoding them, so the payload is arbitrary filler; only its length matters to the reservation.
-func replayState(issuer: String = "openai-chatgpt", bytes: Int) -> ProviderExchangeState {
-  ProviderExchangeState(issuer: issuer, payload: Data(repeating: 0x61, count: bytes))
-}
-
-/// A one-message build result whose sole user turn carries opaque replay state, for exercising the
-/// input reservation in the runtime's gates and estimated rows.
-func buildResultCarryingState(bytes: Int) -> BuildResult {
-  BuildResult(
-    messages: [ChatMessage(role: .user, content: "go", providerState: replayState(bytes: bytes))],
-    ownerNotices: [],
-    hasPrivateDataAccess: false
   )
 }
 

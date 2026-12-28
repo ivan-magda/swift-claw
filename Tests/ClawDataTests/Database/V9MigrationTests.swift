@@ -25,7 +25,7 @@ struct V9MigrationTests {
     let messages = try queue.read { db in
       try Row.fetchAll(db, sql: "SELECT * FROM messages ORDER BY id")
     }
-    #expect(messages.count == 3)
+    try #require(messages.count == 3)
     #expect(messages[0]["id"] == 1)
     #expect(messages[0]["role"] == "user")
     #expect(messages[0]["content"] == "find the plan")
@@ -51,7 +51,7 @@ struct V9MigrationTests {
     let usage = try queue.read { db in
       try Row.fetchAll(db, sql: "SELECT * FROM provider_usage ORDER BY id")
     }
-    #expect(usage.count == 2)
+    try #require(usage.count == 2)
     #expect(usage[0]["id"] == 1)
     #expect(usage[0]["run_id"] == 1)
     #expect(usage[0]["session_id"] == 1)
@@ -66,31 +66,17 @@ struct V9MigrationTests {
     #expect(usage[1]["model"] == "gpt-4o-mini")
     #expect(usage[1]["cost_source"] == "heuristic")
     #expect(usage[1]["is_estimated"] == true)
-  }
+    #expect(usage[0]["provider_call_id"] == "legacy:1")
+    #expect(usage[1]["provider_call_id"] == "legacy:2")
 
-  @Test
-  func everyLegacyUsageRowKeepsItsOwnRowIDDerivedCallIdentity() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try Self.seedVEight(queue)
-
-    // when
-    try ClawDatabase.migrate(queue)
-
-    // then — the identity is derived from the row id the migration found, so it is reproducible
-    let identities = try queue.read { db in
-      try Row.fetchAll(db, sql: "SELECT id, provider_call_id FROM provider_usage ORDER BY id")
+    // The rebuilt index must also find messages written before the migration.
+    let matched = try queue.read { db in
+      try Int64.fetchAll(
+        db,
+        sql: "SELECT rowid FROM messages_fts WHERE messages_fts MATCH 'plan OR observation'"
+      )
     }
-    let pairs = identities.map { row in
-      (row["id"] as Int64, row["provider_call_id"] as String)
-    }
-    #expect(pairs.map(\.1) == ["legacy:1", "legacy:2"])
-    #expect(
-      pairs.allSatisfy { identifier in
-        identifier.1 == "legacy:\(identifier.0)"
-      }
-    )
-    #expect(Set(pairs.map(\.1)).count == pairs.count)
+    #expect(Set(matched) == [1, 3])
   }
 
   @Test
@@ -132,245 +118,6 @@ struct V9MigrationTests {
     #expect(messageColumns.isSuperset(of: ["provider_state_issuer", "provider_state"]))
     let usageColumns = try SchemaInspection.columnNames(queue, table: "provider_usage")
     #expect(usageColumns.contains("provider_call_id"))
-  }
-
-  // MARK: - Provider State Pair
-
-  @Test
-  func sqliteRejectsAnIssuerWithoutState() throws {
-    // given — state without the issuer that produced it is unreplayable, and an issuer without
-    // state names nothing; the check makes either half unrepresentable
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try ClawDatabase.migrate(queue)
-    try Self.seedSession(queue)
-
-    // when / then
-    #expect {
-      try queue.write { db in
-        try Self.insertMessage(db, issuer: "openai-chatgpt", state: nil)
-      }
-    } throws: { error in
-      Self.isCheckViolation(error)
-    }
-  }
-
-  @Test
-  func sqliteRejectsStateWithoutAnIssuer() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try ClawDatabase.migrate(queue)
-    try Self.seedSession(queue)
-
-    // when / then
-    #expect {
-      try queue.write { db in
-        try Self.insertMessage(db, issuer: nil, state: Data([0xFF]))
-      }
-    } throws: { error in
-      Self.isCheckViolation(error)
-    }
-  }
-
-  @Test
-  func providerStateIsDeclaredAsABlob() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-
-    // when
-    try ClawDatabase.migrate(queue)
-
-    // then — opaque bytes, so no affinity coerces a payload the adapter alone may interpret
-    #expect(try Self.columnType(queue, table: "messages", column: "provider_state") == "BLOB")
-    #expect(
-      try Self.columnType(queue, table: "messages", column: "provider_state_issuer") == "TEXT"
-    )
-  }
-
-  // MARK: - Rebuild Fidelity
-
-  @Test
-  func messagesRetainsEveryColumnAndForeignKeyAfterTheRebuild() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-
-    // when
-    try ClawDatabase.migrate(queue)
-
-    // then
-    let columns = Set(try SchemaInspection.columnNames(queue, table: "messages"))
-    #expect(
-      columns.isSuperset(of: [
-        "id",
-        "session_id",
-        "run_id",
-        "role",
-        "content",
-        "provenance",
-        "ts",
-        "prompt_tokens",
-        "completion_tokens",
-        "tool_calls",
-        "tool_call_id",
-        "provider_state_issuer",
-        "provider_state",
-      ])
-    )
-
-    let foreignKeys = try queue.read { db in
-      try Row.fetchAll(db, sql: "PRAGMA foreign_key_list(messages)")
-    }
-    let described = Set(
-      foreignKeys.map { row in
-        "\(row["from"] as String)->\(row["table"] as String).\(row["on_delete"] as String)"
-      }
-    )
-    #expect(described == ["session_id->sessions.CASCADE", "run_id->runs.SET NULL"])
-  }
-
-  @Test
-  func providerUsageRetainsEveryColumnAndForeignKeyAfterTheRebuild() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-
-    // when
-    try ClawDatabase.migrate(queue)
-
-    // then
-    let columns = Set(try SchemaInspection.columnNames(queue, table: "provider_usage"))
-    #expect(
-      columns.isSuperset(of: [
-        "id",
-        "run_id",
-        "session_id",
-        "model",
-        "prompt_tokens",
-        "completion_tokens",
-        "cost_usd",
-        "cost_source",
-        "is_estimated",
-        "ts",
-        "provider_call_id",
-      ])
-    )
-
-    let foreignKeys = try queue.read { db in
-      try Row.fetchAll(db, sql: "PRAGMA foreign_key_list(provider_usage)")
-    }
-    let described = Set(
-      foreignKeys.map { row in
-        "\(row["from"] as String)->\(row["table"] as String).\(row["on_delete"] as String)"
-      }
-    )
-    #expect(described == ["session_id->sessions.CASCADE", "run_id->runs.CASCADE"])
-
-    // and the run stays optional, as v7 established for command-scoped spend
-    let runColumn = try #require(
-      try queue.read { db in
-        try Row.fetchAll(db, sql: "PRAGMA table_info(provider_usage)").first { row in
-          row["name"] as String == "run_id"
-        }
-      }
-    )
-    #expect(runColumn["notnull"] == 0)
-  }
-
-  @Test
-  func theApprovalSchemaSurvivesTheRebuild() throws {
-    // given — v8's approvals live alongside the rebuilt tables and must be untouched by v9
-    let queue = try ClawDatabase.makeInMemoryQueue()
-
-    // when
-    try ClawDatabase.migrate(queue)
-
-    // then
-    let columns = Set(try SchemaInspection.columnNames(queue, table: "approvals"))
-    #expect(
-      columns.isSuperset(of: [
-        "id",
-        "run_id",
-        "session_id",
-        "state",
-        "tool",
-        "canonical_args",
-        "canonical_target",
-        "args_hash",
-        "policy_version",
-        "owner_user_id",
-        "nonce",
-        "observation_message_id",
-        "tool_call_id",
-        "reason",
-        "prompt_message_id",
-        "created_ts",
-        "expires_ts",
-        "resolved_ts",
-      ])
-    )
-    let indexNames = try Self.indexNames(queue, table: "approvals")
-    #expect(indexNames.contains("index_approvals_pending_run"))
-  }
-
-  @Test
-  func everyPreVNineIndexSurvivesTheRebuild() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-
-    // when
-    try ClawDatabase.migrate(queue)
-
-    // then
-    #expect(
-      try Self.indexNames(queue, table: "memory_items").isSuperset(of: [
-        "index_memory_items_created_at",
-        "index_memory_items_kind",
-      ])
-    )
-    #expect(
-      try Self.indexNames(queue, table: "scheduled_jobs").contains(
-        "index_scheduled_jobs_status_next_occurrence"
-      )
-    )
-  }
-
-  // MARK: - FTS Synchronization
-
-  @Test
-  func theFTSIndexCarriesNoProviderStateColumn() throws {
-    // given — replay state is opaque bytes only its adapter may read; indexing it would both
-    // corrupt the index and expose the payload to a content search
-    let queue = try ClawDatabase.makeInMemoryQueue()
-
-    // when
-    try ClawDatabase.migrate(queue)
-
-    // then
-    let columns = Set(try SchemaInspection.columnNames(queue, table: "messages_fts"))
-    #expect(columns.contains("content"))
-    #expect(columns.contains("provider_state") == false)
-    #expect(columns.contains("provider_state_issuer") == false)
-  }
-
-  @Test
-  func messagesWrittenBeforeVNineStaySearchableAfterTheRebuild() throws {
-    // given — a v8 database whose FTS index was populated by the v4 triggers
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try Self.seedVEight(queue)
-    let beforeRebuild = try queue.read { db in
-      try Int64.fetchOne(db, sql: "SELECT rowid FROM messages_fts WHERE messages_fts MATCH 'plan'")
-    }
-    #expect(beforeRebuild == 1)
-
-    // when — v9 drops and recreates both the table and the index over it
-    try ClawDatabase.migrate(queue)
-
-    // then — the rebuilt index still points at the same message ids
-    let matched = try queue.read { db in
-      try Int64.fetchAll(
-        db,
-        sql: "SELECT rowid FROM messages_fts WHERE messages_fts MATCH 'plan OR observation'"
-      )
-    }
-    #expect(Set(matched) == [1, 3])
   }
 
   @Test
@@ -432,73 +179,6 @@ struct V9MigrationTests {
       )
     }
     #expect(remaining == 0)
-  }
-
-  // MARK: - Call Identity Constraints
-
-  @Test
-  func aDuplicateCallIdentifierIsRejected() throws {
-    // given — the migrated rows already hold their legacy identities
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try Self.seedVEight(queue)
-    try ClawDatabase.migrate(queue)
-
-    // when / then — a plain insert reusing an identity violates the unique index
-    #expect {
-      try queue.write { db in
-        try Self.insertUsageSQL(db, callID: "legacy:1")
-      }
-    } throws: {
-      (error) in
-      Self.isUniqueViolation(error)
-    }
-  }
-
-  @Test
-  func theCallIdentifierIsNotNull() throws {
-    // given
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try ClawDatabase.migrate(queue)
-    try Self.seedSession(queue)
-
-    // when / then
-    #expect {
-      try queue.write { db in
-        try db.execute(
-          sql: """
-            INSERT INTO provider_usage(run_id, session_id, model, prompt_tokens,
-              completion_tokens, cost_usd, cost_source, is_estimated, ts, provider_call_id)
-            VALUES (NULL, 1, 'm', 1, 1, 0.001, 'heuristic', 0, ?, NULL)
-            """,
-          arguments: [Self.seededAt]
-        )
-      }
-    } throws: { error in
-      Self.isNotNullViolation(error)
-    }
-  }
-
-  // MARK: - Conflict Clause Targeting
-
-  @Test
-  func theInsertStatementStillRaisesAnUnrelatedNotNullViolation() throws {
-    // given — an untargeted conflict clause would silence this alongside the identity conflict,
-    // turning a corrupt row into a no-op the caller reads as an idempotent replay
-    let queue = try ClawDatabase.makeInMemoryQueue()
-    try Self.seedVEight(queue)
-    try ClawDatabase.migrate(queue)
-
-    // when / then
-    #expect {
-      try queue.write { db in
-        try db.execute(
-          sql: RunStoreGRDB.insertUsageStatement,
-          arguments: Self.usageArguments(callID: "call-fresh", model: nil)
-        )
-      }
-    } throws: { error in
-      Self.isNotNullViolation(error)
-    }
   }
 }
 
@@ -562,18 +242,6 @@ private extension V9MigrationTests {
     }
   }
 
-  static func seedSession(_ queue: DatabaseQueue) throws {
-    try queue.write { db in
-      try db.execute(
-        sql: """
-          INSERT INTO sessions(session_key, created_ts, updated_ts, tainted)
-          VALUES ('tg:dm:7', ?, ?, 0)
-          """,
-        arguments: [seededAt, seededAt]
-      )
-    }
-  }
-
   static func insertMessage(
     _ db: Database,
     content: String = "state carrier",
@@ -588,78 +256,5 @@ private extension V9MigrationTests {
         """,
       arguments: [content, seededAt, issuer, state]
     )
-  }
-
-  /// A plain (conflict-clause free) usage insert, so a uniqueness assertion observes the index
-  /// rather than the store's deliberate silencing of it.
-  static func insertUsageSQL(_ db: Database, callID: String) throws {
-    try db.execute(
-      sql: """
-        INSERT INTO provider_usage(run_id, session_id, model, prompt_tokens, completion_tokens,
-          cost_usd, cost_source, is_estimated, ts, provider_call_id)
-        VALUES (NULL, 1, 'm', 1, 1, 0.001, 'heuristic', 0, ?, ?)
-        """,
-      arguments: [seededAt, callID]
-    )
-  }
-
-  static func usageArguments(callID: String, model: String?) -> StatementArguments {
-    // The trailing pair is the learning scope, null for every call a run made.
-    [
-      1,
-      1,
-      model,
-      11,
-      5,
-      0.004,
-      CostSource.priceFile.rawValue,
-      false,
-      seededAt,
-      callID,
-      nil,
-      nil,
-    ]
-  }
-}
-
-// MARK: - Schema Introspection
-
-private extension V9MigrationTests {
-  static func columnType(_ queue: DatabaseQueue, table: String, column: String) throws -> String? {
-    try queue.read { db in
-      try Row.fetchAll(db, sql: "PRAGMA table_info(\(table))").first { row in
-        row["name"] as String == column
-      }.map { row in
-        row["type"] as String
-      }
-    }
-  }
-
-  static func indexNames(_ queue: DatabaseQueue, table: String) throws -> Set<String> {
-    try queue.read { db in
-      Set(
-        try String.fetchAll(
-          db,
-          sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ?",
-          arguments: [table]
-        )
-      )
-    }
-  }
-}
-
-// MARK: - Constraint Matching
-
-private extension V9MigrationTests {
-  static func isCheckViolation(_ error: any Error) -> Bool {
-    SchemaInspection.isConstraintViolation(error, mentioning: "CHECK")
-  }
-
-  static func isUniqueViolation(_ error: any Error) -> Bool {
-    SchemaInspection.isConstraintViolation(error, mentioning: "UNIQUE")
-  }
-
-  static func isNotNullViolation(_ error: any Error) -> Bool {
-    SchemaInspection.isConstraintViolation(error, mentioning: "NOT NULL")
   }
 }

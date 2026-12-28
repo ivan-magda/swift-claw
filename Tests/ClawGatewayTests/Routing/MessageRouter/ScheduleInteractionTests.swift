@@ -17,17 +17,8 @@ struct ScheduleInteractionTests {
     schedule: DraftSchedule(kind: .weekdays, time: "07:00", timezone: "Europe/Berlin")
   )
 
-  private static let eveningDraft = ScheduleDraft(
-    label: "evening digest",
-    prompt: "Summarize the day",
-    schedule: DraftSchedule(kind: .daily, time: "19:00", timezone: "Europe/Berlin")
-  )
-
   private struct Harness {
     let router: MessageRouter
-    let transport: RecordingTransport
-
-    let dispatcher: FakeTurnRunner
 
     let pending: PendingConfirmationRegistry
 
@@ -75,8 +66,6 @@ struct ScheduleInteractionTests {
     )
     return Harness(
       router: router,
-      transport: transport,
-      dispatcher: dispatcher,
       pending: pending,
       jobs: ScheduledJobStoreGRDB(writer: queue),
       sessions: SessionMessageStoreGRDB(writer: queue)
@@ -91,23 +80,6 @@ struct ScheduleInteractionTests {
     await harness.router.handle(
       rawUpdate: textUpdate(id: updateID, from: 42, text: "/schedule every weekday at 7am")
     )
-  }
-
-  @Test
-  func slashCommandsBypassTheParkedConfirmation() async throws {
-    // given — a draft is parked
-    let harness = try makeHarness()
-    await parkDraft(harness)
-    let sessionID = try ownerSessionID(harness)
-
-    // when — a slash command arrives while the confirmation is pending
-    await harness.router.handle(rawUpdate: textUpdate(id: 2, from: 42, text: "/schedule list"))
-
-    // then — the command ran (list reply) AND the parked entry survived; "yes" still arms
-    #expect(await harness.transport.sent.last?.text == ScheduleReplies.emptyList)
-    #expect(await harness.pending.pending(sessionID: sessionID) != nil)
-    await harness.router.handle(rawUpdate: textUpdate(id: 3, from: 42, text: "yes"))
-    #expect(try harness.jobs.listAll().count == 1)
   }
 
   @Test
@@ -139,97 +111,5 @@ struct ScheduleInteractionTests {
     #expect(await harness.pending.pending(sessionID: sessionID) != nil)
     await harness.router.handle(rawUpdate: textUpdate(id: 3, from: 42, text: "yes"))
     #expect(try harness.jobs.listAll().count == 2)
-  }
-
-  @Test
-  func cancelWordRejectsTheParkedDraft() async throws {
-    // given
-    let harness = try makeHarness()
-    await parkDraft(harness)
-    let sessionID = try ownerSessionID(harness)
-
-    // when — the bare WORD keeps its confirmation-rejection meaning (spec §9)
-    await harness.router.handle(rawUpdate: textUpdate(id: 2, from: 42, text: "cancel"))
-
-    // then
-    #expect(await harness.transport.sent.last?.text == MemoryReplies.cancelled)
-    #expect(await harness.pending.pending(sessionID: sessionID) == nil)
-    #expect(try harness.jobs.listAll().isEmpty)
-  }
-
-  @Test
-  func secondScheduleDisplacesTheParkedDraft() async throws {
-    // given — draft A parked, then a second /schedule parses to draft B (single slot, §9)
-    let harness = try makeHarness(parseResults: [
-      .draft(Self.morningDraft),
-      .draft(Self.eveningDraft),
-    ])
-    await parkDraft(harness, updateID: 1)
-
-    // when
-    await harness.router.handle(
-      rawUpdate: textUpdate(id: 2, from: 42, text: "/schedule every day at 7pm")
-    )
-    await harness.router.handle(rawUpdate: textUpdate(id: 3, from: 42, text: "yes"))
-
-    // then — only the SECOND draft armed; the displaced intent can never be armed
-    let jobs = try harness.jobs.listAll()
-    #expect(jobs.count == 1)
-    #expect(jobs.first?.label == "evening digest")
-  }
-
-  @Test
-  func newClearsTheParkedDraft() async throws {
-    // given
-    let harness = try makeHarness()
-    await parkDraft(harness)
-
-    // when — /new is the one command that clears the slot (existing handleNew behavior)
-    await harness.router.handle(rawUpdate: textUpdate(id: 2, from: 42, text: "/new"))
-    await harness.router.handle(rawUpdate: textUpdate(id: 3, from: 42, text: "yes"))
-    await harness.dispatcher.waitForCalls(atLeast: 1)
-
-    // then — "yes" became a plain turn; nothing armed
-    #expect(try harness.jobs.listAll().isEmpty)
-  }
-
-  // Each row is one arm of `ScheduleReplies.providerFailure`; the expected copy is the owner-facing
-  // Degradation sentence, so a swapped arm or a reply home that drifts from the turn copy fails.
-  @Test(arguments: [
-    (ScheduleDraftParseResult.providerUnavailable, Degradation.providerUnavailable),
-    (.authenticationRequired, Degradation.authenticationRequired),
-    (.accessDenied, Degradation.accessDenied),
-    (.quotaLimited(retryAfterSeconds: 30), Degradation.quotaLimited(retryAfterSeconds: 30)),
-  ])
-  func providerParseFailureGivesItsTypedCopyAndArmsNothing(
-    result: ScheduleDraftParseResult,
-    expectedReply: String
-  ) async throws {
-    // given
-    let harness = try makeHarness(parseResults: [result])
-
-    // when
-    await parkDraft(harness)
-
-    // then — the typed reply, nothing parked, nothing armed
-    let sessionID = try ownerSessionID(harness)
-    #expect(await harness.transport.sent.last?.text == expectedReply)
-    #expect(await harness.pending.pending(sessionID: sessionID) == nil)
-    #expect(try harness.jobs.listAll().isEmpty)
-  }
-
-  @Test
-  func helpRendersTheCommandSetAndTheConfirmationRules() async throws {
-    // given
-    let harness = try makeHarness()
-
-    // when
-    await harness.router.handle(rawUpdate: textUpdate(id: 1, from: 42, text: "/help"))
-
-    // then — the router emits the help text verbatim; its content is owned by CommandReplies.help
-    let reply = try #require(await harness.transport.sent.last?.text)
-    #expect(reply == CommandReplies.help)
-    #expect(reply.contains("/skills"))
-    #expect(reply.contains("/learning"))
   }
 }

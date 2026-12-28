@@ -31,9 +31,6 @@ struct ScriptedLLMCredentialSource: LLMCredentialSource {
   func shutdown() async throws {}
 }
 
-/// A credential-source error, to prove no request goes out when authorization cannot be resolved.
-struct CredentialUnavailable: Error {}
-
 /// Records the delays the provider asks to sleep for, so `Retry-After` honoring is observable.
 actor SleepRecorder {
   private(set) var delays: [Double] = []
@@ -68,21 +65,6 @@ func makeCurrentRoute(
   )
 }
 
-/// The managed ChatGPT route, so a test needing only the Responses adapter's shape does not restate
-/// the qualified descriptor. A reasoning effort is set the way configuration parsing leaves it.
-func chatGPTRoute(
-  reasoningEffort: LLMWireReasoningEffort = .providerDefault
-) -> ResolvedLLMRoute {
-  var capabilities = LLMProviderDescriptor.openAIChatGPT.capabilities
-  capabilities.reasoningEffort = reasoningEffort
-
-  return ResolvedLLMRoute(
-    descriptor: .openAIChatGPT,
-    configuredReference: "openai-chatgpt/gpt-5.4",
-    wireModel: "gpt-5.4"
-  ).replacingCapabilities(capabilities)
-}
-
 /// An unexpired stored ChatGPT credential, so a managed-route composition test can authorize without
 /// opening a refresh flight.
 func storedCredential() -> StoredOAuthCredential {
@@ -97,26 +79,6 @@ func storedCredential() -> StoredOAuthCredential {
 /// The `LLMConfig` a resolved route composes against, holding every other setting fixed.
 func settings(route: ResolvedLLMRoute, retryBudget: Int = 3) -> LLMConfig {
   LLMConfig(route: route, maxOutputTokens: 256, retryBudget: retryBudget, requestTimeoutSeconds: 30)
-}
-
-/// A static-bearer route carrying an arbitrary egress, to reach the current-route composition path
-/// with a shape a registered descriptor never produces — a registry defect, not configuration.
-func currentRouteWithEgress(_ egress: LLMEgressIdentity) -> ResolvedLLMRoute {
-  ResolvedLLMRoute(
-    descriptor: LLMProviderDescriptor(
-      providerID: .openAICompatible,
-      qualifiedPrefix: nil,
-      egress: egress,
-      credentialMode: .noneOrStaticBearer,
-      capabilities: LLMProviderCapabilities(
-        supportsStructuredOutput: true,
-        outputTokenField: .configured(.maxCompletionTokens),
-        reasoningEffort: .unsupported
-      )
-    ),
-    configuredReference: "gpt-4o",
-    wireModel: "gpt-4o"
-  )
 }
 
 func makeConfig(
@@ -198,11 +160,6 @@ func okStep(
   return .ok(HTTPResult(statusCode: 200, headers: headers, body: Data(json.utf8)))
 }
 
-func errorStep(_ status: Int, headers: [String: String] = [:]) -> ScriptedHTTPExecutor.Step {
-  let json = #"{"error":{"message":"boom","type":"server_error"}}"#
-  return .ok(HTTPResult(statusCode: status, headers: headers, body: Data(json.utf8)))
-}
-
 func decodeBody(_ data: Data) throws -> [String: Any] {
   let object = try JSONSerialization.jsonObject(with: data)
   return try #require(object as? [String: Any])
@@ -213,19 +170,3 @@ let sampleRequest = ChatRequest(
   messages: [ChatMessage(role: .user, content: "hello")],
   maxOutputTokens: 256
 )
-
-/// The shortest body `ImageMediaType.sniff` accepts as a JPEG, so both wire adapters' image tests
-/// assert the same bytes reach the model.
-let samplePixel = ImagePart(
-  data: Data([0xFF, 0xD8, 0xFF, 0xE0]),
-  mediaType: .jpeg,
-  width: 1280,
-  height: 960
-)
-
-/// The bytes a `data:` URL carries behind `prefix`. A test that stops at the prefix passes just as
-/// happily on an empty payload, which is the one failure the encoders must never ship.
-func decodedImageBytes(after prefix: String, of dataURL: String) throws -> Data {
-  try #require(dataURL.hasPrefix(prefix))
-  return try #require(Data(base64Encoded: String(dataURL.dropFirst(prefix.count))))
-}

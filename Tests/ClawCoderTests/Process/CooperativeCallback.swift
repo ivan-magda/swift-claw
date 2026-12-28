@@ -20,7 +20,3 @@ final class CooperativeCallback: Sendable {
     )
   }
 }
-
-enum CooperativeCallbackBoundary: CaseIterable, Sendable {
-  case willLaunch, didLaunch, standardOutput
-}

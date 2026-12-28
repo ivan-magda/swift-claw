@@ -83,42 +83,6 @@ struct BoundRunEnvironment {
     try Self.fire(jobs, jobID: jobID, now: now).runID
   }
 
-  /// A run on the job's session with no learning binding: the heartbeat/pre-upgrade shape, and the
-  /// only run in this fixture that must leave `run_settlements` empty.
-  func unboundRun() throws -> Int64 {
-    try queue.write { db in
-      try db.execute(
-        sql: """
-          INSERT INTO messages(session_id, role, content, provenance, ts)
-          VALUES (?, ?, ?, ?, ?)
-          """,
-        arguments: [
-          sessionID,
-          MessageRole.user.rawValue,
-          "no binding",
-          Provenance.trusted.rawValue,
-          now,
-        ]
-      )
-      let triggerMessageID = db.lastInsertedRowID
-      try db.execute(
-        sql: """
-          INSERT INTO runs(session_id, state, created_ts, updated_ts, trigger_message_id, origin)
-          VALUES (?, ?, ?, ?, ?, ?)
-          """,
-        arguments: [
-          sessionID,
-          RunState.running.rawValue,
-          now,
-          now,
-          triggerMessageID,
-          RunOrigin.scheduled.rawValue,
-        ]
-      )
-      return db.lastInsertedRowID
-    }
-  }
-
   func assistantTurn(runID: Int64, model: String = "m", content: String = "done") -> AssistantTurn {
     AssistantTurn(
       runID: runID,
@@ -128,17 +92,6 @@ struct BoundRunEnvironment {
       usage: makeProviderUsage(runID: runID, sessionID: sessionID, model: model),
       chunks: [chunk(payload: content)],
       journalCapture: nil
-    )
-  }
-
-  func degradedTurn(runID: Int64, cause: TerminalCause) -> DegradedTurn {
-    DegradedTurn(
-      runID: runID,
-      sessionID: sessionID,
-      chatID: 777,
-      usage: nil,
-      chunk: chunk(payload: "degraded"),
-      cause: cause
     )
   }
 
@@ -168,12 +121,6 @@ struct BoundRunEnvironment {
 
   func settledAt(runID: Int64) throws -> Date? {
     try TestLearningFixtures(writer: queue).settlement(runID: runID)?.settledAt
-  }
-
-  func settlementRowCount() throws -> Int {
-    try queue.read { db in
-      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM run_settlements") ?? -1
-    }
   }
 }
 

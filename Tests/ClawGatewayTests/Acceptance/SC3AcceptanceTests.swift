@@ -450,8 +450,7 @@ struct SC3Clause3AndRegressionTests {
     // when — the owner types "yes" instead of tapping the button
     _ = await harness.router.handle(rawUpdate: textUpdate(id: 3, from: 7, text: "yes"))
 
-    // then — positive proof the "yes" was processed: it persisted as an ordinary THIRD run that
-    // queues FIFO behind the held lane (PlainReplyDoesNotApproveTests pins the same idiom)
+    // then the plain reply queues a third turn behind the approval
     let states = try #require(
       await pollUntil {
         let observed = try runStates(databasePath: harness.databasePath)

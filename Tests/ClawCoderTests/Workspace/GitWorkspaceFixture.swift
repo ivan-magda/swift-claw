@@ -10,8 +10,6 @@ import Testing
   import SystemPackage
 #endif
 
-@testable import ClawCoder
-
 struct GitWorkspaceFixture {
   let root: URL
   let source: URL
@@ -21,8 +19,6 @@ struct GitWorkspaceFixture {
     source = root.appendingPathComponent("source")
     try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
     try await git(["init", "--initial-branch=trunk"])
-    try await git(["config", "user.email", "fixture@example.invalid"])
-    try await git(["config", "user.name", "Workspace Fixture"])
     try write("file.txt", "original\n")
     try await commit()
   }
@@ -54,7 +50,15 @@ struct GitWorkspaceFixture {
 
   func commit() async throws {
     try await git(["add", "."])
-    try await git(["commit", "-m", "fixture"])
+    try await git([
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "user.name=Workspace Fixture",
+      "commit",
+      "-m",
+      "fixture",
+    ])
   }
 
   func request(
@@ -84,14 +88,6 @@ struct GitWorkspaceFixture {
       prepared: prepared,
       jobDirectory: root.appendingPathComponent("coder/jobs/\(id)").path,
       timeout: timeout
-    )
-  }
-
-  func inspection() -> CoderGit {
-    CoderGit(
-      tracking: .job { _ in },
-      phase: .inspect,
-      deadline: ContinuousClock.now.advanced(by: .seconds(30))
     )
   }
 }

@@ -20,20 +20,6 @@ extension BoundRunEnvironment {
   /// route in place of the served one would be indistinguishable otherwise.
   static let evaluatorServedRoute = "openai-compatible/fallback-model"
 
-  struct ReservationRow: Equatable {
-    let state: String?
-    let tokens: Int?
-    let costUSD: Double?
-  }
-
-  /// What every terminal transition leaves behind: a reservation that holds nothing and can never
-  /// be closed a second time.
-  static let closedReservation = ReservationRow(
-    state: LearningReservationState.closed.rawValue,
-    tokens: 0,
-    costUSD: 0
-  )
-
   struct LearningUsageRow: Equatable {
     let providerCallID: String
     let jobID: Int64?
@@ -49,16 +35,6 @@ extension BoundRunEnvironment {
   /// One completed bound run, sealed as evidence the evaluator is allowed to read.
   func sealedEvidence() throws -> SealedEvidence {
     let runID = try settledBoundRun()
-    _ = try learning.sealEvidence(runID: runID, now: now)
-    return try sealed(runID: runID)
-  }
-
-  /// A bound run that ended in provider failure: sealed, but classified as infrastructure noise
-  /// rather than task evidence.
-  func ineligibleSealedEvidence() throws -> SealedEvidence {
-    let runID = try runningBoundRun()
-    try freezeSurface(runID: runID, skillSetDigest: Self.pickupSkillSetDigest)
-    _ = try runs.commitDegradedTurn(degradedTurn(runID: runID, cause: .providerFailure), now: now)
     _ = try learning.sealEvidence(runID: runID, now: now)
     return try sealed(runID: runID)
   }
@@ -185,12 +161,6 @@ extension BoundRunEnvironment {
     )
   }
 
-  func cancelJob() throws {
-    guard try jobs.cancel(id: jobID, now: now) != nil else {
-      throw StoreError.unexpected("job \(jobID) refused to cancel")
-    }
-  }
-
   func proactiveSpentUSD() throws -> Double {
     try usage.todayTokensAndCost(origins: RunOrigin.proactiveOrigins, now: now).costUSD
   }
@@ -210,54 +180,12 @@ extension BoundRunEnvironment {
     }
   }
 
-  func failureCode(_ id: LearningOperationID) throws -> LearningOperationFailure? {
-    try queue.read { db in
-      let raw = try String.fetchOne(
-        db,
-        sql: "SELECT failure_code FROM learning_operations WHERE operation_id = ?",
-        arguments: [id.rawValue]
-      )
-      return raw.flatMap(LearningOperationFailure.init(rawValue:))
-    }
-  }
-
   func providerCallID(_ id: LearningOperationID) throws -> String? {
     try queue.read { db in
       try String.fetchOne(
         db,
         sql: "SELECT provider_call_id FROM learning_operations WHERE operation_id = ?",
         arguments: [id.rawValue]
-      )
-    }
-  }
-
-  func evaluatorRoute(runID: Int64) throws -> String? {
-    try queue.read { db in
-      try String.fetchOne(
-        db,
-        sql: "SELECT evaluator_route FROM run_compatibility WHERE run_id = ?",
-        arguments: [runID]
-      )
-    }
-  }
-
-  func reservation(_ id: LearningOperationID) throws -> ReservationRow? {
-    try queue.read { db in
-      let row = try Row.fetchOne(
-        db,
-        sql: """
-          SELECT reservation_state, reserved_tokens, reserved_cost_usd
-          FROM learning_operations WHERE operation_id = ?
-          """,
-        arguments: [id.rawValue]
-      )
-      guard let row else {
-        return nil
-      }
-      return ReservationRow(
-        state: row["reservation_state"],
-        tokens: row["reserved_tokens"],
-        costUSD: row["reserved_cost_usd"]
       )
     }
   }
@@ -281,30 +209,6 @@ extension BoundRunEnvironment {
           tokens: row["tokens"]
         )
       }
-    }
-  }
-
-  /// The evaluation row Task 8 will write, seeded straight to the table: what the claim has to
-  /// treat as "this evidence already has a verdict".
-  func recordEvaluation(of evidence: SealedEvidence) throws {
-    try queue.write { db in
-      try db.execute(
-        sql: """
-          INSERT INTO learning_evaluations(evaluation_digest, job_id, learning_epoch, run_id,
-            evidence_digest, outcome, issue_codes, rubric_version, evaluator_prompt_version,
-            evaluator_schema_version, compatibility_digest, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, '[]', '1', '1', '1', 'compat', ?)
-          """,
-        arguments: [
-          "evaluation-\(evidence.digest.rawValue)",
-          evidence.jobID,
-          evidence.epoch.value,
-          evidence.runID,
-          evidence.digest.rawValue,
-          EvaluatorOutcome.noIssue.rawValue,
-          EpochSecondCodec.epoch(now),
-        ]
-      )
     }
   }
 }

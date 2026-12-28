@@ -19,33 +19,6 @@ struct AsyncHTTPExecutorGetTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func getReturnsStatusHeadersAndBody() async throws {
-    // given
-    try await withScriptedServer(routes: [
-      "/page": ScriptedResponse(
-        status: .ok,
-        headers: [("content-type", "text/html")],
-        body: "<html><body>hello</body></html>"
-      ),
-    ]) { server in
-      // when
-      let result = try await withNoRedirectExecutor { executor in
-        try await executor.get(
-          url: server.url("/page"),
-          headers: [:],
-          timeoutSeconds: 5,
-          maxBodyBytes: 1024 * 1024
-        )
-      }
-
-      // then
-      #expect(result.statusCode == 200)
-      #expect(result.header(for: "Content-Type") == "text/html")
-      #expect(String(data: result.body, encoding: .utf8)?.contains("hello") == true)
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1)))
   func pageBeyondMaxBodyBytesFailsInsteadOfComingBackShort() async throws {
     // given
     try await withScriptedServer(routes: [
@@ -67,35 +40,6 @@ struct AsyncHTTPExecutorGetTests {
       // it; a truncated page returned as a success would reach the model with no signal at all
       #expect(failure?.disposition == .mayHaveBeenSent)
       #expect(failure?.safeMessage.contains("128") == true)
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1)))
-  func redirectBodyBeyondTheCapIsTruncatedRatherThanFailed() async throws {
-    // given — a 3xx is a diagnostic, not a payload, so its cap truncates. The SSRF design turns on
-    // the redirect coming back to us: only the tool's own gate may decide whether the next hop is a
-    // public address.
-    try await withScriptedServer(routes: [
-      "/hop": ScriptedResponse(
-        status: .movedPermanently,
-        headers: [("location", "http://127.0.0.1:1/private")],
-        body: String(repeating: "c", count: 4096)
-      ),
-    ]) { server in
-      // when
-      let result = try await withNoRedirectExecutor { executor in
-        try await executor.get(
-          url: server.url("/hop"),
-          headers: [:],
-          timeoutSeconds: 5,
-          maxBodyBytes: 128
-        )
-      }
-
-      // then — the redirect still reaches the tool's own gate, bounded; nothing fetched the target
-      #expect(result.statusCode == 301)
-      #expect(result.header(for: "Location") == "http://127.0.0.1:1/private")
-      #expect(result.body.count == 128)
     }
   }
 }

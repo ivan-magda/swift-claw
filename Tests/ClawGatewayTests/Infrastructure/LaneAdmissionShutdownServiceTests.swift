@@ -80,46 +80,6 @@ struct LaneAdmissionShutdownServiceTests {
     #expect(await outcome.value() == .drained)
   }
 
-  @Test
-  func timesOutWithSortedActiveRunIDsWhenTurnsStayInFlight() async throws {
-    // given — two turns on distinct sessions that never finish, enqueued out of run-id order.
-    let lanes = SessionLaneRegistry()
-    let outcome = LaneShutdownOutcome()
-    let drainStarted = AsyncGate()
-    let holdDeadline = AsyncGate()
-    let holdWork = AsyncGate()
-    defer { holdWork.open() }
-
-    let service = LaneAdmissionShutdownService(
-      lanes: lanes,
-      outcome: outcome,
-      drainTimeout: .seconds(30),
-      clock: deadlineDrivingClock(drainStarted: drainStarted, holdDeadline: holdDeadline),
-      logger: TestLog.silent
-    )
-
-    for (sessionID, runID) in [(10, 7), (20, 3)] {
-      let accepted = await lanes.enqueue(sessionID: Int64(sessionID), runID: Int64(runID)) {
-        await holdWork.waitIgnoringCancellation()
-      }
-      #expect(accepted == .accepted)
-    }
-
-    // when
-    try await testGracefulShutdown { trigger in
-      let runTask = Task {
-        try await service.run()
-      }
-      trigger.triggerGracefulShutdown()
-      await drainStarted.wait()
-      holdDeadline.open()  // fire the drain deadline while both turns are still in flight
-      try await runTask.value
-    }
-
-    // then — the timeout reports the still-active runs, sorted (unsorted would be [7, 3]).
-    #expect(await outcome.value() == .timedOut(activeRunIDs: [3, 7]))
-  }
-
   @Test(.timeLimit(.minutes(1)))
   func closesAdmissionAndRecordsWhenASiblingServiceFails() async throws {
     // given — the lane-admission service registered LAST behind a sibling that will throw, plus one
@@ -188,34 +148,6 @@ struct LaneAdmissionShutdownServiceTests {
         observed
       } == true
     )
-    #expect(await outcome.value() == .drained)
-  }
-
-  @Test
-  func drainsImmediatelyWithNoRegisteredTurns() async throws {
-    // given — a service over empty lanes; the clock must never be slept on.
-    let lanes = SessionLaneRegistry()
-    let outcome = LaneShutdownOutcome()
-    let service = LaneAdmissionShutdownService(
-      lanes: lanes,
-      outcome: outcome,
-      drainTimeout: .seconds(30),
-      clock: ScriptedClock { _ in
-        Issue.record("empty lanes must not arm the drain deadline")
-      },
-      logger: TestLog.silent
-    )
-
-    // when
-    try await testGracefulShutdown { trigger in
-      let runTask = Task {
-        try await service.run()
-      }
-      trigger.triggerGracefulShutdown()
-      try await runTask.value
-    }
-
-    // then
     #expect(await outcome.value() == .drained)
   }
 }

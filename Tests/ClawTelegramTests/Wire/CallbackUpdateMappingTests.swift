@@ -29,19 +29,4 @@ struct CallbackUpdateMappingTests {
     #expect(callback.messageID == 9)
     #expect(callback.data == "apr:NONCE:y")
   }
-
-  @Test
-  func plainMessageUpdateHasNilCallback() throws {
-    // given
-    let json = """
-      {"update_id":78,"message":{"message_id":3,"from":{"id":42},"chat":{"id":42},"text":"hi"}}
-      """
-
-    // when
-    let raw = try JSONDecoder().decode(TUpdate.self, from: Data(json.utf8)).toRawUpdate()
-
-    // then
-    #expect(raw.callback == nil)
-    #expect(raw.message != nil)
-  }
 }

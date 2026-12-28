@@ -7,11 +7,27 @@ import Testing
 
 @testable import ClawGateway
 
-// Shared approval-fabric acceptance helpers (Tasks 21–25). Assertions read raw rows on a
-// SEPARATE pool (one cached per database path) — the SC3 `AuditRow` idiom — so they bind to the
-// durable schema, not to store internals.
-// The `callback_query` update fixture lives in `ApprovalCallbackHandlerTests.swift`
-// (`callbackUpdate`), already visible target-wide.
+/// A callback update carrying only a tapped inline button (no message/edited_message).
+func callbackUpdate(
+  id: Int64,
+  from: Int64,
+  chat: Int64? = nil,
+  messageID: Int64 = 1,
+  data: String?
+) -> RawUpdate {
+  RawUpdate(
+    updateID: id,
+    message: nil,
+    editedMessage: nil,
+    callback: RawCallback(
+      callbackID: "cb\(id)",
+      fromUserID: from,
+      chatID: chat ?? from,
+      messageID: messageID,
+      data: data
+    )
+  )
+}
 
 /// Suspends a real `file_write` proposal to a PENDING approval and returns the harness + row —
 /// the shared fixture of the Task 25 acceptance suites (matrix + done-when).

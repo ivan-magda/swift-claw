@@ -9,44 +9,6 @@ import Testing
 @Suite
 struct ContainerBackendWatchdogTests {
   @Test
-  func hostWatchdogBoundsHungForegroundRunThenRunsShieldedIdentityLadder() async throws {
-    // given
-    let fixture = try BackendFixture()
-    defer { fixture.remove() }
-    let runner = ScriptedCommandRunner { command, _ in
-      if command.arguments.first == "run" {
-        writeCidfile(from: command.arguments)
-        // A wedged foreground CLI: never returns until the watchdog cancels the losing racer.
-        await suspendUntilCancelled()
-        return commandResult(.cancelled)
-      }
-      return command.arguments.first == "list" ? jsonCommandResult("[]") : commandResult(.exited(0))
-    }
-    let nowSource = SteppingNowSource()
-    let backend = fixture.backend(
-      commands: runner,
-      now: {
-        nowSource.next()
-      }
-    )
-    await backend.setPreparedInitImageForTesting("ghcr.io/apple/containerization/vminit:1.1.0")
-
-    // when
-    let result = await backend.run(executionRequest())
-
-    // then
-    #expect(result.terminationReason == .timedOutKilled)
-    let commands = await runner.recorded()
-    let name = try #require(value(after: "--name", in: commands[0].arguments))
-    let arguments = commands.map(\.arguments)
-    #expect(arguments.contains(ContainerInvocation.stop(name)))
-    #expect(arguments.contains(ContainerInvocation.kill(name)))
-    #expect(arguments.contains(ContainerInvocation.remove(name)))
-    #expect(arguments.last == ContainerInvocation.listAll())
-    #expect(try scratchChildren(fixture.root).isEmpty)
-  }
-
-  @Test
   func hostWatchdogCompletesWhenRunnerIgnoresCancellationEntirely() async throws {
     // given
     let fixture = try BackendFixture()

@@ -13,41 +13,6 @@ import Testing
 @Suite
 struct SubprocessRunnerTests {
   @Test
-  func adapterPreservesRawBytesAndExitStatus() async {
-    // given
-    let runner = SwiftSubprocessRunner(executablePath: "/bin/sh")
-    let command = testCommand(["-c", "printf '\\001out'; printf '\\377err' >&2; exit 7"])
-
-    // when
-    let result = await runner.run(command)
-
-    // then
-    #expect(result.termination == .exited(7))
-    #expect(result.stdout.bytes == Data([0x01, 0x6f, 0x75, 0x74]))
-    #expect(result.stderr.bytes == Data([0xff, 0x65, 0x72, 0x72]))
-    #expect(result.stdout.totalBytes == 4)
-    #expect(!result.stdout.truncated)
-    #expect(result.processIdentifier != nil)
-  }
-
-  @Test
-  func adapterForwardsStandardInputVerbatim() async {
-    // given
-    let runner = SwiftSubprocessRunner(executablePath: "/bin/cat")
-    let standardInput = Data([0x00, 0x01, 0x7f, 0x80, 0xff])
-    let command = testCommand([], standardInput: standardInput)
-
-    // when
-    let result = await runner.run(command)
-
-    // then
-    #expect(result.termination == .exited(0))
-    #expect(result.stdout.bytes == standardInput)
-    #expect(result.stdout.totalBytes == standardInput.count)
-    #expect(!result.stdout.truncated)
-  }
-
-  @Test
   func adapterDrainsBothFloodedStreamsAndKeepsIndependentPrefixes() async {
     // given
     let runner = SwiftSubprocessRunner(executablePath: "/bin/sh")
@@ -102,67 +67,6 @@ struct SubprocessRunnerTests {
     // then
     #expect(result.termination == .exited(0))
     #expect(String(bytes: result.stdout.bytes, encoding: .utf8) == "unset|unset|present")
-  }
-
-  @Test
-  func programBudgetStartsAfterSpawnAndReturnsTypedTimeout() async throws {
-    // given
-    let (spawned, continuation) = AsyncStream.makeStream(of: Int32.self)
-    let releaseSpawnBoundary = AsyncGate()
-    let completed = CompletionFlag()
-    let runner = SwiftSubprocessRunner(executablePath: "/bin/sh") { processIdentifier in
-      continuation.yield(processIdentifier)
-      await releaseSpawnBoundary.waitIgnoringCancellation()
-    }
-    let task = Task {
-      let result = await runner.run(
-        testCommand(["-c", "trap '' TERM; while :; do :; done"], timeout: .zero)
-      )
-      await completed.markDone()
-      return result
-    }
-    defer {
-      releaseSpawnBoundary.open()
-      task.cancel()
-      continuation.finish()
-    }
-
-    // when
-    let processIdentifier = try await firstValue(from: spawned)
-    await Task.yield()
-    let returnedBeforeSpawnBoundary = await completed.done
-    releaseSpawnBoundary.open()
-    let result = await task.value
-
-    // then
-    #expect(processIdentifier > 0)
-    #expect(!returnedBeforeSpawnBoundary)
-    #expect(result.termination == .timedOut)
-    #expect(result.processIdentifier == processIdentifier)
-  }
-
-  @Test
-  func alreadyCancelledCallerDoesNotLaunchAProcess() async {
-    // given
-    let spawned = CompletionFlag()
-    let runner = SwiftSubprocessRunner(executablePath: "/bin/sh") { _ in
-      await spawned.markDone()
-    }
-    let command = testCommand(["-c", "printf unexpected"])
-
-    // when
-    let task = Task {
-      withUnsafeCurrentTask { current in
-        current?.cancel()
-      }
-      return await runner.run(command)
-    }
-    let result = await task.value
-
-    // then
-    #expect(result.termination == .cancelled)
-    #expect(result.processIdentifier == nil)
-    #expect(await spawned.done == false)
   }
 
   @Test

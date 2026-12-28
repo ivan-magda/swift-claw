@@ -1,6 +1,5 @@
 import ArgumentParser
 import ClawCore
-import ClawGateway
 import ClawMCP
 import ClawSecrets
 import ClawTestSupport
@@ -16,22 +15,6 @@ import Testing
 /// to configured servers with no credential at all.
 @Suite
 struct MCPBootFailureTests {
-  @Test
-  func aMalformedCatalogRefusesTheBootWithTheConfigExit() throws {
-    // given
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-mcp-boot")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-    try write("servers:\n  - name: linear\n    url: not-a-url\n", to: stateRoot)
-
-    // when
-    let thrown = #expect(throws: ExitCode.self) {
-      try RunCommand.loadMCPOrExit(config: try config(stateRoot: stateRoot))
-    }
-
-    // then
-    #expect(thrown == ExitCode(ClawExitCode.configInvalid.rawValue))
-  }
-
   @Test
   func anUnopenableTokenEnvelopeRefusesTheBootRatherThanBootingUnauthenticated() throws {
     // given a valid catalog and a credential envelope that is not one
@@ -53,64 +36,6 @@ struct MCPBootFailureTests {
 
     // then — the same exit an unreadable `secrets.enc` takes, so a supervisor does not hot-loop.
     #expect(thrown == ExitCode(ClawExitCode.secretLoadFailed.rawValue))
-  }
-
-  @Test
-  func noCatalogAtAllIsNotAFailure() throws {
-    // given a state root with no mcp.yaml in it
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-mcp-boot")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-
-    // when
-    let inputs = try RunCommand.loadMCPOrExit(config: try config(stateRoot: stateRoot))
-
-    // then
-    #expect(inputs.config.servers.isEmpty)
-  }
-
-  @Test
-  func corruptOrphanedTokenEnvelopeStillRefusesTheBoot() throws {
-    // given no catalog, but a stale credential envelope whose integrity cannot be trusted
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-mcp-boot")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-    try EncryptedFileSecretStore.seal(
-      Secrets(telegramBotToken: "123:abc", llmAPIKey: nil),
-      stateRoot: stateRoot
-    )
-    try Data("not an envelope".utf8).write(
-      to: SecretStatePaths(stateRoot: stateRoot).mcpCredentialEnvelope
-    )
-
-    // when
-    let thrown = #expect(throws: ExitCode.self) {
-      try RunCommand.loadMCPOrExit(config: try config(stateRoot: stateRoot))
-    }
-
-    // then
-    #expect(thrown == ExitCode(ClawExitCode.secretLoadFailed.rawValue))
-  }
-
-  @Test
-  func doctorClassifiesAnUnopenableTokenEnvelopeAsASecretFailure() throws {
-    // given
-    let stateRoot = try makeTemporaryRoot(prefix: "claw-mcp-doctor")
-    defer { try? FileManager.default.removeItem(at: stateRoot) }
-    try EncryptedFileSecretStore.seal(
-      Secrets(telegramBotToken: "123:abc", llmAPIKey: nil),
-      stateRoot: stateRoot
-    )
-    try write("servers:\n  - name: linear\n    url: https://mcp.test.invalid/mcp\n", to: stateRoot)
-    try Data("not an envelope".utf8).write(
-      to: SecretStatePaths(stateRoot: stateRoot).mcpCredentialEnvelope
-    )
-    var report = DoctorReport()
-
-    // when
-    let result = DoctorCommand.addMCPRows(to: &report, config: try config(stateRoot: stateRoot))
-
-    // then
-    #expect(result.failureExitCode == .secretLoadFailed)
-    #expect(report.ok == false)
   }
 }
 

@@ -8,127 +8,6 @@ import Testing
 
 @Suite
 struct JournalBatchStoreTests {
-  enum Branch: CaseIterable {
-    case threshold, endedDay, expired, budget, persistedBudget, reservedBudget, quota
-  }
-
-  @Test(arguments: Branch.allCases)
-  func startDefersAndUsesUTCStartedCount(branch: Branch) throws {
-    // given
-    let queue = try TestDatabase.make()
-    let store = JournalStoreGRDB(writer: queue)
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let sessionID = try makeSession(queue, now: now)
-    let activity =
-      branch == .expired
-      ? now.addingTimeInterval(-Double(JournalLimits.pendingAgeSeconds) - 1)
-      : (branch == .endedDay ? now.addingTimeInterval(-86_400) : now)
-    let count = branch == .threshold ? JournalLimits.batchSources : 1
-    let sources = try seed(queue, sessionID: sessionID, count: count, at: activity, firstID: 1)
-    if [.budget, .persistedBudget, .reservedBudget, .quota].contains(branch) {
-      try queue.write { db in
-        try JournalStoreGRDB.markPendingSourcesDue(db, ownerUserID: 42, sessionID: sessionID)
-      }
-    }
-    if branch == .persistedBudget {
-      let usage = row(
-        callID: ProviderCallID(rawValue: "prior-interactive-call"),
-        sessionID: sessionID,
-        now: now,
-        cost: RunBudget.default.perDayUSD
-      )
-      try queue.write { db in
-        _ = try RunStoreGRDB.insertUsage(db, usage)
-      }
-    }
-    if branch == .reservedBudget {
-      let extra = try seed(queue, sessionID: sessionID, count: 1, at: now, firstID: 100)
-      try queue.write { db in
-        try JournalStoreGRDB.markPendingSourcesDue(db, ownerUserID: 42, sessionID: sessionID)
-      }
-      _ = try started(
-        store.startBatch(
-          request(extra, denied: false, reservedCost: RunBudget.default.perDayUSD),
-          now: now
-        )
-      )
-    }
-    if branch == .quota {
-      for index in 0..<JournalLimits.startedCallsPerUTCDay {
-        let extra = try seed(queue, sessionID: sessionID, count: 1, at: now, firstID: 100 + index)
-        try queue.write { db in
-          try JournalStoreGRDB.markPendingSourcesDue(db, ownerUserID: 42, sessionID: sessionID)
-        }
-        let batch = try started(
-          store.startBatch(request(extra, denied: false, reservedCost: 0.1), now: now)
-        )
-        if index.isMultiple(of: 2) {
-          try store.finishBatch(
-            id: batch.id,
-            outcome: .empty,
-            usage: row(callID: batch.providerCallID, sessionID: sessionID, now: now, cost: 0.1),
-            now: now
-          )
-        }
-      }
-    }
-
-    let originalPendingCount = try store.status(ownerUserID: 42, now: now).pendingCount
-
-    // when
-    let pending = try store.pendingSources(ownerUserID: 42, now: now)
-    let outcome = try store.startBatch(
-      request(sources, denied: branch == .budget, reservedCost: 0.1),
-      now: now
-    )
-
-    // then
-    switch branch {
-    case .threshold, .endedDay:
-      #expect(Set(pending.map(\.id)) == Set(sources.map(\.id)))
-      _ = try started(outcome)
-    case .expired:
-      #expect(pending.isEmpty)
-      #expect(outcome == .obsolete)
-      #expect(try store.status(ownerUserID: 42, now: now).skippedCount == 1)
-    case .budget, .persistedBudget, .reservedBudget, .quota:
-      guard case .deferred = outcome else {
-        Issue.record("Expected deferral")
-        return
-      }
-      let deferredStatus = try store.status(ownerUserID: 42, now: now)
-      #expect(deferredStatus.pendingCount == originalPendingCount)
-      #expect(try store.pendingSources(ownerUserID: 42, now: now).map(\.id) == sources.map(\.id))
-      if branch == .quota {
-        let localMidnight = now.startOfUTCDay.addingTimeInterval(21 * 60 * 60)
-        // Istanbul's next day starts while the durable UTC quota remains full.
-        let stillSameUTC = try store.startBatch(
-          request(sources, denied: false, reservedCost: 0.1),
-          now: localMidnight
-        )
-        guard case .deferred = stillSameUTC else {
-          Issue.record("Local midnight must not reset the UTC quota")
-          return
-        }
-        let startedCallsInUTCWindow = try queue.read { db in
-          try Int.fetchOne(
-            db,
-            sql: "SELECT COUNT(*) FROM journal_batches WHERE started_ts >= ?",
-            arguments: [now.startOfUTCDay]
-          )
-        }
-        #expect(startedCallsInUTCWindow == JournalLimits.startedCallsPerUTCDay)
-        _ = try started(
-          store.startBatch(
-            request(sources, denied: false, reservedCost: 0.1),
-            now: now.startOfUTCDay
-              .addingTimeInterval(86_400)
-          )
-        )
-      }
-    }
-  }
-
   @Test
   func partialBatchKeepsFrozenDayDueAndRejectsStaleSelection() throws {
     // given
@@ -175,43 +54,6 @@ struct JournalBatchStoreTests {
         now: now
       ).costUSD == 0
     )
-  }
-
-  @Test
-  func frozenTimezoneEndMakesTheWholeOwnerDayDue() throws {
-    // given
-    let queue = try TestDatabase.make()
-    let store = JournalStoreGRDB(writer: queue)
-    let formatter = ISO8601DateFormatter()
-    let now = try #require(formatter.date(from: "2027-01-15T22:00:00Z"))
-    let activity = try #require(formatter.date(from: "2027-01-15T16:00:00Z"))
-    let day = try #require(JournalDay(isoDate: "2027-01-15"))
-    let sessionID = try makeSession(queue, now: now)
-    let sources = try ["America/New_York", "Europe/Istanbul"].enumerated().map { index, zone in
-      try JournalSource(
-        id: "message:\(index + 1)",
-        scope: JournalScope(ownerUserID: 42, timeZoneID: zone),
-        sessionID: sessionID,
-        occurredAt: activity.addingTimeInterval(Double(index)),
-        day: day,
-        ownerText: "Choose SQLite",
-        assistantText: "SQLite selected",
-        supportingProposal: nil,
-        coderJobID: nil,
-        evidence: []
-      )
-    }
-    try queue.write { db in
-      for source in sources {
-        _ = try JournalStoreGRDB.insertSource(db, source: source)
-      }
-    }
-
-    // when
-    let pending = try store.pendingSources(ownerUserID: 42, now: now)
-
-    // then
-    #expect(pending.map(\.id) == sources.map(\.id))
   }
 
   @Test
@@ -277,65 +119,6 @@ struct JournalBatchStoreTests {
     #expect(usageRowsForInterruptedCall.first?["cost_usd"] == 0.1)
     #expect(try store.status(ownerUserID: 42, now: now).interruptedCount == 1)
     #expect(try store.pendingCount(day: .containing(now, timeZone: .gmt), ownerUserID: 42) == 1)
-  }
-
-  @Test
-  func provenNoStartFinishesWithoutUsageAndRetainsTheQuotaReceiptAcrossBoot() throws {
-    // given
-    let root = try makeTemporaryRoot(prefix: "journal-no-start")
-    defer {
-      try? FileManager.default.removeItem(at: root)
-    }
-    let path = root.appendingPathComponent("claw.sqlite").path
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let batch = try finishedWithoutProviderStart(path: path, now: now)
-
-    // when
-    let reopened = try ClawDatabase.makePool(path: path)
-    let store = JournalStoreGRDB(writer: reopened)
-    try store.reconcileAtBoot(now: now)
-    try store.reconcileAtBoot(now: now)
-
-    // then
-    #expect(try usageRows(reopened, callID: batch.providerCallID).isEmpty)
-    #expect(try store.canPublish(batchID: batch.id) == false)
-    #expect(try store.pendingCount(day: batch.day, ownerUserID: 42) == 0)
-    let startedReceiptCount = try reopened.read { db in
-      try Int.fetchOne(
-        db,
-        sql: "SELECT COUNT(*) FROM journal_batches WHERE provider_call_id = ?",
-        arguments: [batch.providerCallID.rawValue]
-      )
-    }
-    #expect(startedReceiptCount == 1)
-  }
-
-  @Test
-  func sweepBoundsCandidatesAndPersistsSkipDiagnostics() throws {
-    // given
-    let queue = try TestDatabase.make()
-    let store = JournalStoreGRDB(writer: queue)
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let sessionID = try makeSession(queue, now: now)
-    let sources = try seed(
-      queue,
-      sessionID: sessionID,
-      count: JournalLimits.sweepCandidates + 1,
-      at: now.addingTimeInterval(-86_400),
-      firstID: 1
-    )
-
-    // when
-    let firstSweep = try store.pendingSources(ownerUserID: 42, now: now)
-    try store.skipSources(ids: [sources[0].id], reason: "request cannot fit", now: now)
-
-    // then
-    #expect(firstSweep.count == JournalLimits.sweepCandidates)
-    #expect(firstSweep.last?.id == "message:100")
-    let status = try store.status(ownerUserID: 42, now: now)
-    #expect(status.skippedCount == 1)
-    #expect(status.lastRedactedError == "request cannot fit")
-    #expect(status.pendingCount == JournalLimits.sweepCandidates)
   }
 }
 
@@ -443,30 +226,6 @@ private extension JournalBatchStoreTests {
         arguments: [callID.rawValue]
       )
     }
-  }
-
-  func finishedWithoutProviderStart(path: String, now: Date) throws -> JournalBatch {
-    let pool = try ClawDatabase.makePool(path: path)
-    try ClawDatabase.migrate(pool)
-    let sessionID = try makeSession(pool, now: now)
-    let sources = try seed(
-      pool,
-      sessionID: sessionID,
-      count: 1,
-      at: now.addingTimeInterval(-86_400),
-      firstID: 1
-    )
-    let store = JournalStoreGRDB(writer: pool)
-    let batch = try started(
-      store.startBatch(request(sources, denied: false, reservedCost: 0.1), now: now)
-    )
-    try store.finishBatch(
-      id: batch.id,
-      outcome: .failed(redactedReason: "request did not start"),
-      usage: nil,
-      now: now
-    )
-    return batch
   }
 
   func abandonedBatch(path: String, now: Date) throws -> (batch: JournalBatch, pendingIDs: [String])

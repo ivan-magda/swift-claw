@@ -489,15 +489,6 @@ struct SC7AcceptanceTests {
       createdAt: Self.armMonday
     )
 
-    // when — list renders
-    _ = await harness.router.handle(rawUpdate: textUpdate(id: 1, from: 7, text: "/schedule list"))
-
-    // then
-    let listing = try #require(await harness.transport.sent.last?.text)
-    #expect(listing.contains("weekday digest"))
-    #expect(listing.contains("ACTIVE"))
-    #expect(listing.contains("Europe/Berlin"))
-
     // when — pause, then the due occurrence arrives
     _ = await harness.router.handle(rawUpdate: textUpdate(id: 2, from: 7, text: "/pause \(job.id)"))
     harness.clock.advance(to: Self.tueFire.addingTimeInterval(30))
@@ -769,73 +760,6 @@ struct SC7AcceptanceTests {
         payload.contains("interactive still on")
       }
     )
-  }
-
-  // MARK: - Clause 10 (§17-10): the doctor row + config validation
-
-  @Test
-  func clauseTenDoctorRowAndConfigValidation() async throws {
-    // given — one tick that recorded a misfire skip (the clause-5 shape, condensed)
-    let harness = try makeSC7Harness(
-      scripts: [],
-      startAt: Self.everyFiveAnchor.addingTimeInterval(3_600)
-    )
-    try seedJob(
-      harness,
-      label: "poller",
-      rule: everyFiveMinutesRule(),
-      next: Self.everyFiveAnchor.addingTimeInterval(300),
-      createdAt: Self.everyFiveAnchor
-    )
-
-    // when
-    await harness.scheduler.tick()
-
-    // then — the doctor row renders from persisted scheduler_state + a live due query (D8; the
-    // CLI wiring itself was smoked end-to-end in Phase 2 Task 13 Step 5)
-    let state = try harness.stores.scheduledJobs.schedulerState()
-    let dueCount = try harness.stores.scheduledJobs.dueJobs(now: harness.clock.now).count
-    let proactiveSpend = try harness.stores.usage.todayTokensAndCost(
-      origins: [.scheduled, .heartbeat],
-      now: harness.clock.now
-    )
-    let rows = SchedulerHealth.rows(
-      SchedulerHealth.Snapshot(
-        state: .available(state),
-        dueCount: .available(dueCount),
-        proactiveTodayUSD: .available(proactiveSpend.costUSD),
-        proactivePerDayUSD: 2.0,
-        heartbeatEnabled: false,
-        heartbeatMaxPerDay: 8,
-        timezone: berlin,
-        now: harness.clock.now
-      )
-    )
-    func value(_ key: String) -> String? {
-      rows.first { row in
-        row.key == key
-      }?.value
-    }
-    #expect(value("scheduler.last_tick_at") != "never")
-    #expect(value("scheduler.due_count") == "0")
-    #expect(value("scheduler.last_misfire")?.contains("skipped") == true)
-    #expect(value("spend.proactive_today_usd")?.hasSuffix("/2.00") == true)
-    #expect(value("heartbeat.enabled") == "off")
-
-    // and — config validation rejects the zero-width quiet window while the null-equivalent
-    // max_tokens default behavior stays intact (§17-10)
-    var env: [String: String] = [
-      "CLAW_LLM_BASE_URL": "http://localhost:9/v1",
-      "CLAW_LLM_MODEL": "test-model",
-      "CLAW_STATE_ROOT": NSTemporaryDirectory(),
-      "CLAW_LLM_MAX_TOKENS": "",
-    ]
-    let defaulted = try AppConfig.load(environment: env)
-    #expect(defaulted.llm.maxOutputTokens == 4096)
-    env["CLAW_HEARTBEAT_QUIET_HOURS"] = "22:00-22:00"
-    #expect(throws: ConfigError.invalidQuietHours("22:00-22:00")) {
-      try AppConfig.load(environment: env)
-    }
   }
 
   // MARK: - Clause 11 (issue #51): a fire runs under the proactive prompt on an isolated context

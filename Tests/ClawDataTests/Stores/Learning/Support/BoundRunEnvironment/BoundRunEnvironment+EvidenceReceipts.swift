@@ -95,15 +95,6 @@ extension BoundRunEnvironment {
       }
     }
   }
-
-  func removeEvidencePayload(runID: Int64) throws {
-    try queue.write { db in
-      try db.execute(
-        sql: "UPDATE learning_evidence SET payload = NULL WHERE run_id = ?",
-        arguments: [runID]
-      )
-    }
-  }
 }
 
 // MARK: - Evidence Payloads

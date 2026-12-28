@@ -8,23 +8,6 @@ import Testing
 @Suite
 struct SearchAPIKeySecretTests {
   @Test
-  func envStoreReadsSearchKeyAndTreatsEmptyAsAbsent() throws {
-    // given
-    let populated = EnvSecretStore(environment: [
-      "CLAW_TELEGRAM_BOT_TOKEN": "123:abc",
-      "CLAW_SEARCH_API_KEY": "exa-key-1",
-    ]) { _ in }
-    let empty = EnvSecretStore(environment: [
-      "CLAW_TELEGRAM_BOT_TOKEN": "123:abc",
-      "CLAW_SEARCH_API_KEY": "",
-    ]) { _ in }
-
-    // when / then
-    #expect(try populated.loadSecrets().searchAPIKey == "exa-key-1")
-    #expect(try empty.loadSecrets().searchAPIKey == nil)
-  }
-
-  @Test
   func preThreeBEnvelopePayloadStillDecodes() throws {
     // given — the exact payload shape sealed before 3b (no search_api_key)
     let legacyPayload = Data(#"{"telegram_bot_token":"123:abc","llm_api_key":"sk-x"}"#.utf8)

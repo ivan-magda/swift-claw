@@ -8,9 +8,7 @@ import Testing
 
 @testable import ClawGateway
 
-/// The owner's durable state is not the room's. Both families that write it — memory and the
-/// schedule table — are refused in a topic before their handler runs, so nothing parks there and
-/// the next plain line an attendee types can only ever be a message.
+/// Only the owner in a direct chat may inspect or change personal state.
 @Suite
 struct GroupCommandRefusalTests {
   private struct Harness {
@@ -94,14 +92,24 @@ struct GroupCommandRefusalTests {
     )
   }
 
-  @Test
-  func anOwnerScopedCommandIsRefusedBeforeItCanParkAConfirmation() async throws {
-    // given — the /remember spelling that would park a confirmation in a DM
+  @Test(arguments: [
+    "/remember project: draft",
+    "/memory review",
+    "/schedule list",
+    "/journal",
+    "/learning",
+    "/pause 1",
+    "/resume 1",
+    "/runnow 1",
+    "/cancel 1",
+  ])
+  func refusesOwnerCommandsBeforeCreatingATopicSession(command: String) async throws {
+    // given
     let harness = try makeHarness()
 
     // when
     let outcome = await harness.router.handle(
-      rawUpdate: groupUpdate(id: 1, text: "/remember the wifi password is hunter2")
+      rawUpdate: groupUpdate(id: 1, text: command)
     )
 
     // then — one short refusal, no turn, no durable effect, and no session to park against
@@ -134,7 +142,7 @@ struct GroupCommandRefusalTests {
     let outcome = await harness.router.handle(rawUpdate: groupUpdate(id: 1, text: "@claw_bot yes"))
 
     // then — the broken lookup was never called, so the turn ran
-    await harness.dispatcher.waitForCalls(atLeast: 1)
+    try #require(await harness.dispatcher.firstCall.waitUntilOpen())
     #expect(outcome == .processed)
     #expect(await harness.dispatcher.calls.count == 1)
   }

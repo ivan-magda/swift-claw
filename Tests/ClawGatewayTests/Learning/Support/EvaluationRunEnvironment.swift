@@ -30,15 +30,6 @@ struct EvaluationRunEnvironment {
   let runID: Int64
   let now: Date
 
-  struct UsageRow: Equatable {
-    let model: String
-    let runID: Int64?
-    let jobID: Int64?
-    let tokens: Int
-    let costUSD: Double
-    let costSource: String
-  }
-
   /// What the scripted evaluator reply bills. Named so the spend assertions read against the
   /// provider's own numbers rather than against constants that could drift apart from the script.
   static let replyPromptTokens = 300
@@ -55,7 +46,6 @@ struct EvaluationRunEnvironment {
     secretValues: [String] = [],
     proactivePerDayUSD: Double = RunBudget.default.proactivePerDayUSD,
     primaryFailure: (any Error & Sendable)? = nil,
-    supersedeAuthorization: Bool = false,
     logger: Logger = TestLog.silent
   ) throws -> EvaluationRunEnvironment {
     let queue = try TestDatabase.make()
@@ -128,7 +118,7 @@ struct EvaluationRunEnvironment {
       fallback: LearningRunFixtures.routeBinding(provider: fallback, reference: fallbackRoute)
     )
 
-    let authorizing = RecordingLearningStore(base: learning, supersedes: supersedeAuthorization)
+    let authorizing = RecordingLearningStore(base: learning)
     return EvaluationRunEnvironment(
       queue: queue,
       jobs: jobs,
@@ -183,34 +173,6 @@ extension EvaluationRunEnvironment {
   func failureCode() throws -> LearningOperationFailure? {
     try operationColumn("failure_code").flatMap(LearningOperationFailure.init(rawValue:))
   }
-
-  func operationRoute() throws -> String? {
-    try operationColumn("route")
-  }
-
-  func evaluationRowCount() throws -> Int {
-    try queue.read { db in
-      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM learning_evaluations") ?? -1
-    }
-  }
-
-  func evaluatorRoute() throws -> String? {
-    try queue.read { db in
-      try String.fetchOne(
-        db,
-        sql: "SELECT evaluator_route FROM run_compatibility WHERE run_id = ?",
-        arguments: [runID]
-      )
-    }
-  }
-
-  func runUsage() throws -> [UsageRow] {
-    try usageRows(where: "run_id = \(runID)")
-  }
-
-  func learningUsage() throws -> [UsageRow] {
-    try usageRows(where: "learning_operation_id IS NOT NULL")
-  }
 }
 
 // MARK: - Fixture Plumbing
@@ -252,28 +214,6 @@ private extension EvaluationRunEnvironment {
       )
     }
   }
-
-  func usageRows(where predicate: String) throws -> [UsageRow] {
-    try queue.read { db in
-      try Row.fetchAll(
-        db,
-        sql: """
-          SELECT model, run_id, learning_job_id, cost_usd, cost_source,
-            prompt_tokens + completion_tokens AS tokens
-          FROM provider_usage WHERE \(predicate) ORDER BY id
-          """
-      ).map { row in
-        UsageRow(
-          model: row["model"],
-          runID: row["run_id"],
-          jobID: row["learning_job_id"],
-          tokens: row["tokens"],
-          costUSD: row["cost_usd"],
-          costSource: row["cost_source"]
-        )
-      }
-    }
-  }
 }
 
 extension EvaluationRunEnvironment {
@@ -313,18 +253,6 @@ extension EvaluationRunEnvironment {
     }
     return try nonces.compactMap { nonce in
       try learning.feedbackTarget(nonce: nonce)
-    }
-  }
-}
-
-extension EvaluationRunEnvironment {
-  func evaluationAuditCount() throws -> Int {
-    try queue.read { db in
-      try Int.fetchOne(
-        db,
-        sql: "SELECT COUNT(*) FROM audit_events WHERE action = ? AND run_id = ?",
-        arguments: [AuditAction.learningEvaluated.rawValue, runID]
-      ) ?? 0
     }
   }
 }

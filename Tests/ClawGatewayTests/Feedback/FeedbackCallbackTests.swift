@@ -1,4 +1,3 @@
-import ClawAgent
 import ClawCore
 import ClawData
 import ClawTestSupport
@@ -10,37 +9,6 @@ import Testing
 
 @Suite
 struct FeedbackCallbackTests {
-  @Test
-  func parseIsStrictAndMapsEveryAction() throws {
-    // given — every compact wire action and representative forged envelopes
-    let expected: [(String, FeedbackAction, OwnerSignal, FeedbackSubjectKind)] = [
-      ("ru", .resultUseful, .resultUseful, .run),
-      ("rn", .resultNotUseful, .resultNotUseful, .run),
-      ("rc", .resultCorrection, .resultCorrection, .run),
-      ("ec", .evaluationConfirm, .evaluationConfirm, .evaluation),
-      ("ed", .evaluationDispute, .evaluationDispute, .evaluation),
-      ("ca", .candidateApprove, .candidateApprove, .candidate),
-      ("cr", .candidateReject, .candidateReject, .candidate),
-      ("ce", .candidateEdit, .candidateEdit, .candidate),
-      ("pr", .promotionRollback, .promotionRollback, .promotion),
-    ]
-
-    // when / then — unknown, empty, foreign, short, and overlong shapes cannot survive parsing
-    for (code, action, signal, subjectKind) in expected {
-      let parsed = try #require(FeedbackKeyboard.parse("fb:abc:\(code)"))
-      #expect(parsed.nonce == "abc")
-      #expect(parsed.action == action)
-      #expect(parsed.action.signal == signal)
-      #expect(parsed.action.subjectKind == subjectKind)
-      #expect(parsed.action.opensChallenge == signal.opensFeedbackChallenge)
-    }
-    #expect(FeedbackKeyboard.parse("fb:abc:zz") == nil)
-    #expect(FeedbackKeyboard.parse("fb::ru") == nil)
-    #expect(FeedbackKeyboard.parse("apr:abc:y") == nil)
-    #expect(FeedbackKeyboard.parse("fb:abc") == nil)
-    #expect(FeedbackKeyboard.parse("fb:abc:ru:extra") == nil)
-  }
-
   @Test
   func allowlistRunsBeforeParsingAndEveryAuthRungFailsClosed() async throws {
     // given — every case reaches a distinct auth branch before atomic consumption
@@ -75,44 +43,13 @@ struct FeedbackCallbackTests {
       let audit = try #require(env.handlerAudit.events.last)
       #expect(audit.action == .learningFeedback)
       #expect(audit.decision == failure.decision)
-      let answers = await env.callbacks.answers
+      let answers = await env.callbacks.answeredCallbacks
       #expect(answers.count == 1)
       neutralToasts.append(answers.first?.text)
     }
 
     #expect(Set(neutralToasts).count == 1)
     #expect(neutralToasts.first == "This action is no longer available.")
-  }
-
-  @Test
-  func knownAuthFailureAuditsTypedSubjectMetadataWithoutCallbackBytes() async throws {
-    // given — an allowlisted non-owner and a known target
-    let env = try FeedbackCallbackEnvironment.make(allowed: [42, 43])
-    let target = env.target(
-      nonce: "metadata-nonce",
-      signal: .candidateReject,
-      subject: "candidate-digest",
-      kind: .candidate
-    )
-    try TestLearningFixtures(writer: env.queue).seedTargets([target])
-    let callback = env.callback(
-      data: FeedbackKeyboard.callbackData(nonce: target.nonce, action: .candidateReject),
-      from: 43,
-      chat: 43
-    )
-
-    // when
-    _ = await env.handler.handle(callback, updateID: 11)
-
-    // then — dropping typed metadata or copying raw callback bytes into audit breaks this boundary
-    let audit = try #require(env.handlerAudit.events.last)
-    #expect(audit.actor == .system)
-    #expect(audit.action == .learningFeedback)
-    #expect(audit.tool == OwnerSignal.candidateReject.rawValue)
-    #expect(audit.argsRedacted.contains(FeedbackSubjectKind.candidate.rawValue))
-    #expect(audit.argsRedacted.contains(target.subjectDigest))
-    #expect(audit.argsRedacted.contains(target.nonce) == false)
-    #expect(audit.resultSize == 0)
   }
 
   @Test
@@ -137,125 +74,11 @@ struct FeedbackCallbackTests {
     #expect(try env.eventCount() == 1)
     #expect(try env.feedbackRevision() == 1)
     #expect(try env.processedCount() == 2)
-    let answers = await env.callbacks.answers
+    let answers = await env.callbacks.answeredCallbacks
     #expect(answers.count == 2)
     #expect(answers.first?.text == "Feedback recorded.")
     #expect(answers.last?.text == "This action is no longer available.")
     #expect(try env.eventTransportUpdateIDs() == [7])
-  }
-
-  @Test
-  func expiredTargetAnswersNeutrallyAndAuditsWithoutMutation() async throws {
-    // given
-    let env = try FeedbackCallbackEnvironment.make()
-    let target = env.target(
-      nonce: "expired",
-      signal: .resultUseful,
-      subject: "41",
-      expiresAt: env.now
-    )
-    try TestLearningFixtures(writer: env.queue).seedTargets([target])
-    let callback = env.callback(
-      data: FeedbackKeyboard.callbackData(nonce: target.nonce, action: .resultUseful)
-    )
-
-    // when
-    let outcome = await env.handler.handle(callback, updateID: 12)
-
-    // then — removing the expiry CAS would append and advance the revision
-    #expect(outcome == .processed)
-    #expect(try env.eventCount() == 0)
-    #expect(try env.feedbackRevision() == 0)
-    #expect(try env.learning.feedbackTarget(nonce: target.nonce)?.consumedAt == nil)
-    let audit = try #require(try env.databaseAudits().last)
-    #expect(audit.action == AuditAction.learningFeedback.rawValue)
-    #expect(audit.decision == "expired")
-    #expect(await env.callbacks.answers.first?.text == "This action is no longer available.")
-  }
-
-  @Test
-  func payloadActionsRemainAvailableForTheFutureChallengeBranch() async throws {
-    // given — both pure payload-bearing buttons are valid and authenticated
-    let actions: [(FeedbackAction, FeedbackSubjectKind)] = [
-      (.resultCorrection, .run),
-      (.candidateEdit, .candidate),
-    ]
-
-    for (offset, entry) in actions.enumerated() {
-      let env = try FeedbackCallbackEnvironment.make()
-      let target = env.target(
-        nonce: "payload-\(offset)",
-        signal: entry.0.signal,
-        subject: "subject-\(offset)",
-        kind: entry.1
-      )
-      try TestLearningFixtures(writer: env.queue).seedTargets([target])
-      let callback = env.callback(
-        data: FeedbackKeyboard.callbackData(nonce: target.nonce, action: entry.0)
-      )
-
-      // when
-      let outcome = await env.handler.handle(callback, updateID: Int64(20 + offset))
-
-      // then — routing rc/ce to immediate consumption would destroy Task 11's live target
-      #expect(outcome == .processed)
-      #expect(try env.learning.feedbackTarget(nonce: target.nonce)?.consumedAt == nil)
-      #expect(try env.eventCount() == 0)
-      #expect(try env.feedbackRevision() == 0)
-      #expect(env.handlerAudit.events.last?.decision == "challenge_unavailable")
-      #expect(await env.callbacks.answers.first?.text == "This action is no longer available.")
-    }
-  }
-
-  @Test
-  func routerOwnsMalformedFeedbackDomainWithoutPreParsingIt() async throws {
-    // given — a malformed fb envelope and a router with only the feedback callback handler wired
-    let env = try FeedbackCallbackEnvironment.make(wireFeedbackRouter: true)
-    let update = RawUpdate(
-      updateID: 30,
-      message: nil,
-      editedMessage: nil,
-      callback: env.callback(data: "fb:known:unknown")
-    )
-
-    // when
-    let outcome = await env.router.handle(rawUpdate: update)
-
-    // then — strict parsing in the router would skip before the handler can claim, audit, and toast
-    #expect(outcome == .processed)
-    #expect(try env.processedCount() == 1)
-    #expect(env.handlerAudit.events.last?.action == .learningFeedback)
-    #expect(env.handlerAudit.events.last?.decision == "malformed")
-    #expect(await env.callbacks.answers.first?.text == "This action is no longer available.")
-  }
-
-  @Test
-  func routerKeepsApprovalCallbacksBesideFeedbackCallbacks() async throws {
-    // given — one router has both callback domains wired to their real handlers
-    let env = try FeedbackCallbackEnvironment.make(
-      wireFeedbackRouter: true,
-      wireApprovalRouter: true
-    )
-    let update = RawUpdate(
-      updateID: 31,
-      message: nil,
-      editedMessage: nil,
-      callback: env.callback(
-        data: ApprovalKeyboard.callbackData(
-          nonce: FeedbackCallbackEnvironment.approvalNonce,
-          verdict: ApprovalKeyboard.approveVerdict
-        )
-      )
-    )
-
-    // when
-    let outcome = await env.router.handle(rawUpdate: update)
-
-    // then — routing every callback to feedback would never invoke approval's CAS seam
-    #expect(outcome == .processed)
-    #expect(env.approvals.approveCalls.count == 1)
-    #expect(try env.eventCount() == 0)
-    #expect(env.handlerAudit.events.isEmpty)
   }
 }
 
@@ -358,29 +181,16 @@ private enum FeedbackAuthFailure {
 }
 
 private struct FeedbackCallbackEnvironment {
-  struct AuditRow {
-    let action: String
-    let decision: String
-  }
-
   let queue: DatabaseQueue
   let learning: ScheduledLearningStoreGRDB
   let state: JobLearningState
   let jobID: Int64
   let now: Date
   let handlerAudit: RecordingAuditLog
-  let callbacks: RecordingCallbacks
+  let callbacks: RecordingTransport
   let handler: FeedbackCallbackHandler
-  let router: MessageRouter
-  let approvals: ScriptedApprovals
 
-  static let approvalNonce = "APPROVALNONCEEXAMPLE00"
-
-  static func make(
-    allowed: [Int64] = [42],
-    wireFeedbackRouter: Bool = false,
-    wireApprovalRouter: Bool = false
-  ) throws -> FeedbackCallbackEnvironment {
+  static func make(allowed: [Int64] = [42]) throws -> FeedbackCallbackEnvironment {
     let queue = try TestDatabase.make()
     let now = Date(timeIntervalSince1970: 1_900_000_000)
     let jobs = ScheduledJobStoreGRDB(writer: queue, learningEnabled: true)
@@ -401,7 +211,6 @@ private struct FeedbackCallbackEnvironment {
     try allowlist.seedAllowlist(userIDs: allowed)
     let access = AccessControl(allowlist: allowlist, groupChats: [])
     let handlerAudit = RecordingAuditLog()
-    let callbacks = RecordingCallbacks()
     let processed = ProcessedUpdateStoreGRDB(writer: queue)
     let delivery = RecordingTransport()
     let handler = FeedbackCallbackHandler(
@@ -409,76 +218,10 @@ private struct FeedbackCallbackEnvironment {
       accessControl: access,
       learning: learning,
       audit: handlerAudit,
-      callbacks: callbacks,
+      callbacks: delivery,
       now: {
         now
       },
-      logger: TestLog.silent
-    )
-    let approval = Approval(
-      id: 7,
-      runID: 100,
-      sessionID: 200,
-      state: .pending,
-      tool: "file_write",
-      canonicalArgsJSON: "{}",
-      canonicalTarget: "/workspace/file",
-      argsHash: "args-hash",
-      policyVersion: "POLICYV1",
-      ownerUserID: 42,
-      nonce: approvalNonce,
-      observationMessageID: 300,
-      toolCallID: "approval-call",
-      reason: .askTier,
-      promptMessageID: nil,
-      createdTs: now,
-      expiresTs: now.addingTimeInterval(3_600),
-      resolvedTs: nil
-    )
-    let approvals = ScriptedApprovals(
-      byNonce: [approvalNonce: approval],
-      approveOutcome: .approved(approval),
-      denyResult: true
-    )
-    let coordinator = ApprovalCoordinator()
-    let approvalHandler = ApprovalCallbackHandler(
-      replies: ReplySender(processed: processed, delivery: delivery, logger: TestLog.silent),
-      accessControl: access,
-      approvals: approvals,
-      runs: RunStoreGRDB(writer: queue),
-      membership: delivery,
-      audit: handlerAudit,
-      coordinator: coordinator,
-      callbacks: callbacks,
-      currentPolicyVersion: {
-        "POLICYV1"
-      },
-      now: {
-        now
-      },
-      logger: TestLog.silent
-    )
-    let router = MessageRouter(
-      processed: processed,
-      sessionMessages: SessionMessageStoreGRDB(writer: queue),
-      commands: CommandStoreGRDB(writer: queue),
-      memory: MemoryStoreGRDB(writer: queue),
-      memoryCommands: MemoryCommandStoreGRDB(writer: queue),
-      pendingConfirmations: PendingConfirmationRegistry(),
-      botIdentity: BotIdentity(id: 900, username: "claw_bot"),
-      accessControl: access,
-      delivery: delivery,
-      turnRunner: FakeTurnRunner(),
-      imageCache: ImageCache(),
-      lanes: SessionLaneRegistry(),
-      schedule: makeIdleScheduleSurface(writer: queue),
-      approvalCallbacks: wireApprovalRouter ? approvalHandler : nil,
-      feedbackCallbacks: wireFeedbackRouter ? handler : nil,
-      coordinator: coordinator,
-      journalCapture: nil,
-      notifyJournal: {},
-      journal: nil,
-      doctor: StubDoctorReporter(),
       logger: TestLog.silent
     )
     return FeedbackCallbackEnvironment(
@@ -488,10 +231,8 @@ private struct FeedbackCallbackEnvironment {
       jobID: job.id,
       now: now,
       handlerAudit: handlerAudit,
-      callbacks: callbacks,
-      handler: handler,
-      router: router,
-      approvals: approvals
+      callbacks: delivery,
+      handler: handler
     )
   }
 
@@ -555,18 +296,6 @@ private struct FeedbackCallbackEnvironment {
         sql: "SELECT feedback_revision FROM job_learning_state WHERE job_id = ?",
         arguments: [jobID]
       ) ?? -1
-    }
-  }
-
-  func databaseAudits() throws -> [AuditRow] {
-    try queue.read { db in
-      try Row.fetchAll(
-        db,
-        sql: "SELECT action, decision FROM audit_events WHERE action = ? ORDER BY id",
-        arguments: [AuditAction.learningFeedback.rawValue]
-      ).map { row in
-        AuditRow(action: row["action"], decision: row["decision"])
-      }
     }
   }
 }

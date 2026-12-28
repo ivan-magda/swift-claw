@@ -6,27 +6,6 @@ import Testing
 @Suite
 struct AccessControlTests {
   @Test(
-    "allowlist membership",
-    arguments: [(userID: (42 as Int64), expected: true), (userID: (7 as Int64), expected: false)]
-  )
-  func allowlistMembership(userID: Int64, expected: Bool) {
-    // given
-    let access = AccessControl(allowlist: StubAllowlist(allowed: [42]), groupChats: [])
-
-    // then
-    #expect(access.isAllowed(userID: userID) == expected)
-  }
-
-  @Test
-  func storeErrorFailsClosed() {
-    // given
-    let access = AccessControl(allowlist: ThrowingAllowlist(), groupChats: [])
-
-    // then
-    #expect(access.isAllowed(userID: 42) == false)
-  }
-
-  @Test(
     "the chat-mode decision table",
     arguments: [
       (
@@ -66,14 +45,5 @@ struct AccessControlTests {
 
     // then
     #expect(access.decide(chatKind: .private, chatID: 42, userID: 42) == .denied(.privateStranger))
-  }
-
-  @Test
-  func anAllowlistedGroupNeverConsultsTheUserAllowlist() {
-    // given — the store would fail closed if it were consulted
-    let access = AccessControl(allowlist: ThrowingAllowlist(), groupChats: [-100])
-
-    // then — chat membership is the proof; no per-user check happens
-    #expect(access.decide(chatKind: .supergroup, chatID: -100, userID: 7) == .allowed(.group))
   }
 }

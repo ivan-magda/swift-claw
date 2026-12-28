@@ -27,7 +27,7 @@ struct V10MigrationTests {
     let runs = try queue.read { db in
       try Row.fetchAll(db, sql: "SELECT * FROM runs ORDER BY id")
     }
-    #expect(runs.count == 1)
+    try #require(runs.count == 1)
     #expect(runs[0]["id"] == legacyRun.id)
     #expect(runs[0]["state"] == "DONE")
     #expect(runs[0]["trigger_message_id"] == legacyRun.triggerMessageID)
@@ -37,7 +37,7 @@ struct V10MigrationTests {
     let deliveries = try queue.read { db in
       try Row.fetchAll(db, sql: "SELECT * FROM outbound_deliveries ORDER BY step_index")
     }
-    #expect(deliveries.count == 1)
+    try #require(deliveries.count == 1)
     #expect(deliveries[0]["chat_id"] == 7)
     #expect(deliveries[0]["payload"] == "already delivered")
     #expect((deliveries[0]["message_thread_id"] as Int64?) == nil)

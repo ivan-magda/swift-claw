@@ -105,12 +105,6 @@ struct ExecuteCodeApprovalFlowTests {
     )
 
     // then — one recorded request ran and its provenance forced the continuation fetch to park
-    let requests = try await waitForRequests(backend, count: 1)
-    #expect(requests[0].language == .python)
-    #expect(String(bytes: requests[0].entrypoint.bytes, encoding: .utf8) == code)
-    #expect(requests[0].inputs.map(\.name) == ["MEMORY.md"])
-    #expect(String(bytes: requests[0].inputs[0].bytes, encoding: .utf8) == privateText)
-
     let followUp = try #require(
       await pollUntil {
         try fetchApprovals(databasePath: harness.databasePath).first { row in
@@ -118,6 +112,13 @@ struct ExecuteCodeApprovalFlowTests {
         }
       }
     )
+    let requests = await backend.recordedRequests()
+    try #require(requests.count == 1)
+    #expect(requests[0].language == .python)
+    #expect(String(bytes: requests[0].entrypoint.bytes, encoding: .utf8) == code)
+    try #require(requests[0].inputs.map(\.name) == ["MEMORY.md"])
+    #expect(String(bytes: requests[0].inputs[0].bytes, encoding: .utf8) == privateText)
+
     #expect(followUp.reason == ApprovalReason.exfilTrifecta.rawValue)
     let flags = try sessionFlags(databasePath: harness.databasePath, sessionID: harness.sessionID())
     #expect(flags.tainted)
@@ -145,7 +146,7 @@ struct ExecuteCodeApprovalFlowTests {
     let executionAudits = try harness.auditRows().filter { row in
       row.action == AuditAction.toolCall.rawValue && row.tool == "execute_code"
     }
-    #expect(executionAudits.count == 1)
+    try #require(executionAudits.count == 1)
     #expect(executionAudits[0].argsRedacted.contains(secret) == false)
   }
 
@@ -233,25 +234,6 @@ private extension ExecuteCodeApprovalFlowTests {
         """
     )
   }
-
-  func waitForRequests(
-    _ backend: FakeExecutionBackend,
-    count: Int
-  ) async throws -> [ExecutionRequest] {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-    while ContinuousClock.now < deadline {
-      let requests = await backend.recordedRequests()
-      if requests.count >= count {
-        return requests
-      }
-      await Task.yield()
-    }
-    throw AcceptanceTimeout(expected: "\(count) execution request(s)")
-  }
-}
-
-private struct AcceptanceTimeout: Error {
-  let expected: String
 }
 
 private actor RemovingExecutionBackend: ExecutionBackend {

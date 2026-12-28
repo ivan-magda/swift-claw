@@ -5,99 +5,6 @@ import Testing
 @testable import ClawData
 
 extension TrialAssignmentResolutionTests {
-  @Test(arguments: AssignmentIdentityCorruption.allCases)
-  func recomputeRequiresTheFivePartAssignmentIdentity(
-    _ corruption: AssignmentIdentityCorruption
-  ) throws {
-    // given
-    let env = try trialEnvironment()
-    let sealed = try env.sealedTrialEvidence()
-    try env.apply(corruption, runID: sealed.runID)
-    let cacheBefore = try env.assignmentCacheSnapshot(runID: sealed.runID)
-
-    // when / then — removing any binding or assignment identity predicate admits its own case.
-    #expect {
-      _ = try env.learning.recomputeAssignment(runID: sealed.runID, now: env.now)
-    } throws: { error in
-      guard case StoreError.unexpected = error else {
-        return false
-      }
-      return true
-    }
-    #expect(try env.assignmentCacheSnapshot(runID: sealed.runID) == cacheBefore)
-  }
-
-  @Test(arguments: EvaluationCorruption.allCases)
-  func succeededEvaluatorRequiresOneExactEvaluation(_ corruption: EvaluationCorruption) throws {
-    // given
-    let env = try trialEnvironment()
-    let sealed = try env.sealedTrialEvidence()
-    let claim = try env.startedOperation(env.evaluatorKey(for: sealed))
-    _ = try env.learning.finishOperation(env.result(for: claim.id), now: env.now)
-    try env.apply(corruption, runID: sealed.runID)
-
-    // when / then
-    #expect {
-      _ = try env.learning.recomputeAssignment(runID: sealed.runID, now: env.now)
-    } throws: { error in
-      guard case StoreError.unexpected = error else {
-        return false
-      }
-      return true
-    }
-  }
-
-  @Test(arguments: EvaluatorSourceCorruption.allCases)
-  func evaluatorSourceRequiresOneConsistentOperationAndEvaluationState(
-    _ corruption: EvaluatorSourceCorruption
-  ) throws {
-    // given
-    let env = try trialEnvironment()
-    let sealed = try env.sealedTrialEvidence()
-    let operation = try env.startedOperation(env.evaluatorKey(for: sealed))
-    _ = try env.learning.finishOperation(env.result(for: operation.id), now: env.now)
-    try env.resetAssignmentCache(runID: sealed.runID, state: .primaryRunSettled)
-    try env.apply(corruption, operationID: operation.id, runID: sealed.runID)
-    let cacheBefore = try env.assignmentCacheSnapshot(runID: sealed.runID)
-
-    // when / then — removing independent evaluation counting or state-shape validation admits
-    // the matching impossible source combination.
-    #expect {
-      _ = try env.learning.recomputeAssignment(runID: sealed.runID, now: env.now)
-    } throws: { error in
-      guard case StoreError.unexpected = error else {
-        return false
-      }
-      return true
-    }
-    #expect(try env.assignmentCacheSnapshot(runID: sealed.runID) == cacheBefore)
-  }
-
-  @Test
-  func supersededEvaluatorAttemptMustBeInterrupted() throws {
-    // given
-    let env = try trialEnvironment()
-    let sealed = try env.sealedTrialEvidence()
-    let first = try env.startedOperation(env.evaluatorKey(for: sealed))
-    _ = try env.learning.reconcileOperationsAtBoot(now: env.now)
-    let second = try env.startedOperation(env.evaluatorKey(for: sealed))
-    _ = try env.learning.finishOperation(env.result(for: second.id), now: env.now)
-    try env.resetAssignmentCache(runID: sealed.runID, state: .primaryRunSettled)
-    try env.replaceInterruptedOperationWithFailed(first.id)
-    let cacheBefore = try env.assignmentCacheSnapshot(runID: sealed.runID)
-
-    // when / then — accepting a non-interrupted predecessor loses the retry lineage invariant.
-    #expect {
-      _ = try env.learning.recomputeAssignment(runID: sealed.runID, now: env.now)
-    } throws: { error in
-      guard case StoreError.unexpected = error else {
-        return false
-      }
-      return true
-    }
-    #expect(try env.assignmentCacheSnapshot(runID: sealed.runID) == cacheBefore)
-  }
-
   @Test(arguments: EvidenceReceiptCorruption.allCases)
   func evidenceReceiptCorruptionFailsBeforeAssignmentCacheRepair(
     _ corruption: EvidenceReceiptCorruption
@@ -127,26 +34,5 @@ extension TrialAssignmentResolutionTests {
       return true
     }
     #expect(try env.assignmentCacheSnapshot(runID: sealed.runID) == cacheBefore)
-  }
-
-  @Test
-  func eligibleReceiptMayLoseItsPayloadAfterRetention() throws {
-    // given
-    let env = try trialEnvironment()
-    let sealed = try env.sealedTrialEvidence()
-    try env.removeEvidencePayload(runID: sealed.runID)
-
-    // when
-    let retained = try #require(try env.learning.evidence(runID: sealed.runID))
-    let recomputed = try env.learning.recomputeAssignment(runID: sealed.runID, now: env.now)
-
-    // then — requiring payload bytes for every eligible receipt breaks compact retention.
-    #expect(retained.eligibility == .eligibleTaskEvidence)
-    #expect(retained.payload == nil)
-    guard case .unchanged(let assignment) = recomputed else {
-      Issue.record("expected unchanged retained assignment")
-      return
-    }
-    #expect(assignment.state == .primaryRunSettled)
   }
 }

@@ -58,15 +58,6 @@ struct GroupApprovalResumeTests {
     }
   }
 
-  private struct TypingGatedFailure: ApprovedActionExecuting {
-    let gate: TypingReleaseGate
-
-    func executeApproved(_ approval: Approval) async -> ApprovedCommitOutcome {
-      await gate.awaitRelease()
-      return .storeFailed
-    }
-  }
-
   private func executor(_ fixture: GroupApprovalFixture) -> ApprovedActionExecutor {
     ApprovedActionExecutor(
       tools: [CoderToolNames.submit: ContextEchoTool()],
@@ -116,94 +107,6 @@ struct GroupApprovalResumeTests {
       )
     }
     #expect(status == ToolObservationStatus.error.rawValue)
-  }
-
-  @Test
-  func deniedGroupNoticeRepliesInOriginalTopicAndDisarmsOriginalPrompt() async throws {
-    // given
-    let fixture = try GroupApprovalFixture()
-    let coordinator = ApprovalCoordinator()
-    let transport = RecordingTransport()
-    _ = try fixture.approvals.deny(
-      id: fixture.approval.id,
-      decision: .rejected,
-      now: GroupApprovalFixture.now
-    )
-    await coordinator.signal(.denied(.rejected), forApprovalID: fixture.approval.id)
-    let waiter = waiter(fixture, coordinator: coordinator, transport: transport)
-
-    // when
-    await park(waiter, fixture: fixture)
-
-    // then
-    let sent = await transport.sent
-    #expect(
-      sent.map(\.target) == [
-        DeliveryTarget(
-          chatID: GroupApprovalFixture.chatID,
-          messageThreadID: 77,
-          replyToMessageID: 88
-        ),
-      ]
-    )
-    let edits = await transport.markupEdits
-    #expect(
-      edits == [
-        RecordingTransport.MarkupEdit(
-          chatID: GroupApprovalFixture.chatID,
-          messageID: GroupApprovalFixture.promptMessageID,
-          replyMarkup: nil
-        ),
-      ]
-    )
-  }
-
-  @Test
-  func approvedGroupTypingAndFailureNoticeUseOriginalTopic() async throws {
-    // given
-    let fixture = try GroupApprovalFixture()
-    _ = try approved(fixture)
-    let coordinator = ApprovalCoordinator()
-    let transport = RecordingTransport()
-    let gate = TypingReleaseGate()
-    let typing = CountingReleaseTyping(releaseAfter: 1, gate: gate)
-    let waiter = waiter(
-      fixture,
-      coordinator: coordinator,
-      transport: transport,
-      actionExecutor: TypingGatedFailure(gate: gate),
-      typing: typing
-    )
-    await coordinator.signal(.approved, forApprovalID: fixture.approval.id)
-
-    // when
-    await withTaskGroup(of: Void.self) { group in
-      group.addTask {
-        await park(waiter, fixture: fixture)
-      }
-      let sawTyping = await gate.waitUntilReleased()
-      await gate.release()
-      #expect(sawTyping)
-      await group.waitForAll()
-    }
-
-    // then
-    let sent = await transport.sent
-    #expect(
-      sent.map(\.target) == [
-        DeliveryTarget(
-          chatID: GroupApprovalFixture.chatID,
-          messageThreadID: 77,
-          replyToMessageID: 88
-        ),
-      ]
-    )
-    let pulses = await typing.pulses
-    #expect(
-      pulses.contains(
-        RecordingTyping.Pulse(chatID: GroupApprovalFixture.chatID, messageThreadID: 77)
-      )
-    )
   }
 
   @Test

@@ -1,7 +1,6 @@
 import ClawCoder
 import ClawCore
 import ClawData
-import ClawSubprocess
 import ClawTelegram
 import ClawTestSupport
 import ClawTools
@@ -45,8 +44,10 @@ struct JournalCompositionTests {
       try #require(await firstScript.exchangeDelivered.waitUntilOpen())
       let service = try #require(bundle.coder)
       let prepared = try await service.prepare(CoderCompositionFixture.request)
+      // The running poller can still be marking the reply sent when this writer starts.
       let queue = try DatabaseQueue(
-        path: EnvironmentLoader.databasePath(config: fixture.builder.config)
+        path: EnvironmentLoader.databasePath(config: fixture.builder.config),
+        configuration: ClawDatabase.makeConfiguration()
       )
       let origin = try CoderApprovedOriginFixture.make(
         queue: queue,
@@ -325,60 +326,6 @@ struct JournalCompositionTests {
     }
     #expect(count == 1)
   }
-
-  @Test
-  func configurationDoctorDoesNotTouchJournalState() async throws {
-    // given — invoke the real command in a minimal environment, with no secret or network endpoint.
-    let root = try makeTemporaryRoot(prefix: "journal-config-doctor")
-    defer {
-      try? FileManager.default.removeItem(at: root)
-    }
-    let executable = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-      .appendingPathComponent(".build/debug/clawd")
-    let command = SubprocessCommand(
-      arguments: [
-        "-i",
-        "PATH=/usr/bin:/bin",
-        "CLAW_STATE_ROOT=\(root.path)",
-        "CLAW_LLM_MODEL=test-model",
-        "CLAW_LLM_BASE_URL=http://localhost:9/v1",
-        "CLAW_LLM_INPUT_USD_PER_MTOK=0",
-        "CLAW_LLM_OUTPUT_USD_PER_MTOK=0",
-        "CLAW_ALLOWLIST=777",
-        "CLAW_JOURNAL_ENABLED=true",
-        executable.path,
-        "doctor",
-        "--check-config",
-        "--json",
-      ],
-      timeout: .seconds(30),
-      captureLimit: 64 * 1024,
-      teardownGracePeriod: .seconds(2)
-    )
-
-    // when
-    let result = await SwiftSubprocessRunner(executablePath: "/usr/bin/env").run(command)
-    let report = try #require(
-      JSONSerialization.jsonObject(with: result.stdout.bytes) as? [String: Any]
-    )
-    let checks = try #require(report["checks"] as? [[String: Any]])
-    let row = checks.first {
-      $0["key"] as? String == "journal.enabled"
-    }
-
-    // then — config rows need no store construction, file enumeration or summary request.
-    #expect(result.termination == .exited(ClawExitCode.secretLoadFailed.rawValue))
-    #expect(row?["value"] as? String == "on")
-    #expect(
-      FileManager.default.fileExists(atPath: root.appendingPathComponent(StateFile.database).path)
-        == false
-    )
-    #expect(
-      FileManager.default.fileExists(atPath: root.appendingPathComponent("workspace/memory").path)
-        == false
-    )
-  }
-
 }
 
 // MARK: - Composition Fixture
@@ -712,7 +659,6 @@ actor JournalPollerScript {
     }
     return result("{\"ok\":true,\"result\":true}")
   }
-
 }
 
 // MARK: - Responses

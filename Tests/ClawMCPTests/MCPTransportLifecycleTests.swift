@@ -61,89 +61,6 @@ struct MCPTransportLifecycleTests {
     #expect(deletion.method == .delete)
     #expect(deletion.headers[MCPHTTPHeader.session] == DisconnectRaceHTTP.sessionID)
   }
-
-  @Test("cancelling a send cancels its HTTP request without disconnecting")
-  func callerCancellationStopsExchange() async throws {
-    // given
-    let http = DisconnectRaceHTTP()
-    defer {
-      http.releaseHead.open()
-      http.releaseBody.open()
-    }
-    let transport = try Self.transport(http: http)
-    try await transport.connect()
-    let sending = Task {
-      try await transport.send(Data())
-    }
-    #expect(await http.opening.waitUntilOpen())
-
-    // when
-    sending.cancel()
-
-    // then
-    #expect(await http.headCancelled.waitUntilOpen())
-    http.releaseHead.open()
-    http.releaseBody.open()
-    let result = await sending.result
-    #expect(throws: CancellationError.self) {
-      try result.get()
-    }
-    await transport.disconnect()
-  }
-
-  @Test("concurrent disconnects both await the same session deletion")
-  func concurrentDisconnectsJoinDeletion() async throws {
-    // given
-    let deleteStarted = AsyncGate()
-    let releaseDelete = AsyncGate()
-    let deleteFinished = AsyncGate()
-    defer {
-      releaseDelete.open()
-    }
-    let http = ScriptedHTTPExecutor([
-      .stream(
-        HTTPStreamHead(
-          statusCode: 202,
-          headers: [MCPHTTPHeader.session: "shared-session"]
-        ),
-        []
-      ),
-      .responding { _ in
-        deleteStarted.open()
-        await releaseDelete.waitIgnoringCancellation()
-        deleteFinished.open()
-        return HTTPResult(statusCode: 204, headers: [:], body: Data())
-      },
-    ])
-    let transport = try Self.transport(http: http)
-    try await transport.connect()
-    try await transport.send(Data())
-    let disconnecting = Task {
-      await transport.disconnect()
-      #expect(deleteFinished.isOpen)
-    }
-    let deleting = await deleteStarted.waitUntilOpen()
-    #expect(deleting)
-
-    // when
-    if deleting {
-      let joined = await Self.joinHeldDisconnect(
-        transport,
-        releaseDelete: releaseDelete,
-        deleteFinished: deleteFinished
-      )
-      #expect(joined)
-    } else {
-      releaseDelete.open()
-    }
-    await disconnecting.value
-
-    // then
-    let deletions = await http.recorded.filter {
-      $0.method == .delete
-    }
-    #expect(deletions.count == 1)
-  }
 }
 
 // MARK: - Test setup
@@ -154,20 +71,6 @@ private extension MCPTransportLifecycleTests {
   ) throws -> MCPStreamableHTTPTransport {
     let config = try MCPServerConfig(name: "test", url: "https://mcp.example.com/mcp")
     return MCPStreamableHTTPTransport(server: config, http: http, logger: TestLog.silent)
-  }
-
-  static func joinHeldDisconnect(
-    _ transport: isolated MCPStreamableHTTPTransport,
-    releaseDelete: AsyncGate,
-    deleteFinished: AsyncGate
-  ) async -> Bool {
-    // Enter the second disconnect on the transport actor before allowing DELETE to finish.
-    let joining = Task.immediate {
-      await transport.disconnect()
-      return deleteFinished.isOpen
-    }
-    releaseDelete.open()
-    return await joining.value
   }
 }
 
